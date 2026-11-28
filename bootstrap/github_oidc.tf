@@ -79,8 +79,11 @@ resource "aws_iam_role_policy" "ci_plan_state" {
 }
 
 # Apply role: admin, but only reachable from the approved "prod" environment.
-# TODO(M2): replace AdministratorAccess with a scoped policy + permissions boundary
-# once the set of services is known.
+# Admin alone would let a merged change escalate (rewrite the CI trust to admit
+# another repo, mint long-lived keys, drop the guardrails). The explicit deny
+# below blocks that, and an explicit Deny beats any Allow in IAM evaluation.
+# TODO(M2): replace AdministratorAccess with a scoped policy, and allow
+# iam:CreateRole only with a required permissions boundary.
 resource "aws_iam_role" "ci_apply" {
   name                 = "jarvis-infra-ci-apply"
   assume_role_policy   = data.aws_iam_policy_document.apply_trust.json
@@ -90,4 +93,73 @@ resource "aws_iam_role" "ci_apply" {
 resource "aws_iam_role_policy_attachment" "ci_apply_admin" {
   role       = aws_iam_role.ci_apply.name
   policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+}
+
+data "aws_iam_policy_document" "ci_apply_guardrails" {
+  # The CI roles, the OIDC provider and this guardrail itself are untouchable
+  # from CI. Only a human (Identity Center + MFA) changes them, via bootstrap.
+  statement {
+    sid     = "DenySelfEscalation"
+    effect  = "Deny"
+    actions = ["iam:*"]
+    resources = [
+      aws_iam_openid_connect_provider.github.arn,
+      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/jarvis-infra-ci-*",
+    ]
+  }
+
+  # No new trust paths and no long-lived credentials from CI.
+  statement {
+    sid    = "DenyNewTrustAndLongLivedCreds"
+    effect = "Deny"
+    actions = [
+      "iam:CreateOpenIDConnectProvider",
+      "iam:UpdateOpenIDConnectProviderThumbprint",
+      "iam:AddClientIDToOpenIDConnectProvider",
+      "iam:CreateSAMLProvider",
+      "iam:UpdateSAMLProvider",
+      "iam:CreateRole",
+      "iam:UpdateAssumeRolePolicy",
+      "iam:CreateUser",
+      "iam:CreateAccessKey",
+      "iam:CreateLoginProfile",
+      "iam:UpdateLoginProfile",
+      "sso:*",
+      "sso-directory:*",
+      "identitystore:*",
+      "organizations:*",
+      "account:*",
+    ]
+    resources = ["*"]
+  }
+
+  # The state bucket and its protections stay as bootstrap made them.
+  statement {
+    sid    = "ProtectStateBucket"
+    effect = "Deny"
+    actions = [
+      "s3:DeleteBucket",
+      "s3:PutBucketPolicy",
+      "s3:DeleteBucketPolicy",
+      "s3:PutBucketVersioning",
+      "s3:PutBucketPublicAccessBlock",
+      "s3:PutLifecycleConfiguration",
+      "s3:PutEncryptionConfiguration",
+    ]
+    resources = [aws_s3_bucket.tfstate.arn]
+  }
+
+  # Budgets are the cost alarm; CI must not be able to silence them.
+  statement {
+    sid       = "ProtectBudgets"
+    effect    = "Deny"
+    actions   = ["budgets:ModifyBudget", "budgets:DeleteBudgetAction", "budgets:UpdateBudgetAction"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "ci_apply_guardrails" {
+  name   = "guardrails-deny"
+  role   = aws_iam_role.ci_apply.id
+  policy = data.aws_iam_policy_document.ci_apply_guardrails.json
 }

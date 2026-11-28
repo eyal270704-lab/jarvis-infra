@@ -7,10 +7,6 @@ terraform {
       version = "~> 6.0"
     }
   }
-
-  # Partial config: bucket/key/region come from backend.hcl (git-ignored).
-  # First run uses local state; see README "Bootstrap" for the migrate step.
-  backend "s3" {}
 }
 
 provider "aws" {

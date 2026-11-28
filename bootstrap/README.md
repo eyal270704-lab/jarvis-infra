@@ -12,12 +12,14 @@ The state bucket can't hold its own state until it exists. So the first apply us
 
 ```bash
 aws sso login --profile jarvis-admin
-cp terraform.tfvars.example terraform.tfvars       # set budget_email
-terraform init -backend=false                      # local state for the first run
+cp terraform.tfvars.example terraform.tfvars        # set budget_email
+mv backend.tf backend.tf.off                        # first run: local state
+terraform init && terraform plan                    # read the plan before applying
 terraform apply
-cp backend.hcl.example backend.hcl                 # set the bucket from the output
+mv backend.tf.off backend.tf
+cp backend.hcl.example backend.hcl                  # set the bucket from the output
 terraform init -backend-config=backend.hcl -migrate-state
-rm terraform.tfstate*                              # the state now lives in S3
+rm terraform.tfstate terraform.tfstate.backup       # the state now lives in S3
 ```
 
 ## Why

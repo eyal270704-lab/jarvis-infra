@@ -9,6 +9,7 @@ tfplan*
 
 # Variable files can hold tokens; commit only *.tfvars.example
 *.tfvars
+backend.hcl
 *.tfvars.json
 !*.tfvars.example
 override.tf

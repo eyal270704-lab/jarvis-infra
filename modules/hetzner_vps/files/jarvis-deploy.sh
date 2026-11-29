@@ -1,0 +1,147 @@
+#!/bin/bash
+# Pull-based deploy, run by jarvis-deploy.timer every 2 minutes. Nothing ever
+# connects to this server to deploy: it pulls from GitHub with its deploy key.
+#
+#   1. Clone jarvis-brain to APP_DIR once, as jarvis-app, over SSH with the deploy key.
+#   2. Fast-forward to origin/APP_BRANCH when it can, under the app's own git lock
+#      (scripts/git-lock.sh: mkdir .git/jarvis-git.lock), so it never races the
+#      autosave container. Local commits or conflicting edits: left to autosave.
+#   3. Refuse compose files that could escape the metadata guard or own the host.
+#   4. docker compose up -d --build when the watched paths, the secrets or the
+#      compose settings changed since the last successful deploy. A failed
+#      deploy is retried when something changes, or after an hour.
+set -uo pipefail
+
+# shellcheck source=/dev/null
+. /etc/jarvis/jarvis.conf
+: "${APP_DIR:?}" "${APP_REPO:?}" "${APP_BRANCH:?}" "${COMPOSE_FILE:?}"
+WATCH_PATHS="${WATCH_PATHS:-.}"
+
+STATE=/var/lib/jarvis-deploy
+KEY=/run/jarvis/secrets/deploy_key
+COMPOSE_ENV=/etc/jarvis/compose.env
+APP_USER=jarvis-app
+
+log() { echo "jarvis-deploy: $*"; }
+
+as_app() {
+  runuser -u "$APP_USER" -- env HOME=/var/lib/jarvis-app \
+    GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=/etc/jarvis/github_known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes" \
+    "$@"
+}
+
+LOCK="$APP_DIR/.git/jarvis-git.lock"
+take_git_lock() {
+  local i
+  for ((i = 0; i < 20; i++)); do
+    if as_app mkdir "$LOCK" 2>/dev/null; then
+      trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+      return 0
+    fi
+    # Same rule as the app: a lock older than two minutes was left by a killed run.
+    [ -n "$(find "$LOCK" -maxdepth 0 -mmin +2 2>/dev/null)" ] && rmdir "$LOCK" 2>/dev/null
+    sleep 1
+  done
+  return 1
+}
+release_git_lock() { rmdir "$LOCK" 2>/dev/null; trap - EXIT; }
+
+sync_repo() {
+  if [ ! -d "$APP_DIR/.git" ]; then
+    log "cloning $APP_REPO ($APP_BRANCH) into $APP_DIR"
+    install -d -o "$APP_USER" -g "$APP_USER" -m 0750 "$APP_DIR"
+    as_app git clone -q --branch "$APP_BRANCH" "$APP_REPO" "$APP_DIR" || { log "clone failed"; return 1; }
+    return 0
+  fi
+  take_git_lock || { log "git lock busy; next run"; return 0; }
+  if ! as_app git -C "$APP_DIR" fetch -q origin "$APP_BRANCH"; then
+    log "fetch failed (offline, or the deploy key isn't on the repo)"
+    release_git_lock
+    return 0
+  fi
+  local head remote
+  head=$(as_app git -C "$APP_DIR" rev-parse HEAD)
+  remote=$(as_app git -C "$APP_DIR" rev-parse "origin/$APP_BRANCH")
+  if [ "$head" != "$remote" ]; then
+    if as_app git -C "$APP_DIR" merge-base --is-ancestor HEAD "origin/$APP_BRANCH"; then
+      as_app git -C "$APP_DIR" merge -q --ff-only "origin/$APP_BRANCH" \
+        || log "fast-forward blocked by local edits; autosave reconciles them"
+    else
+      log "local commits not on origin yet; autosave pushes them"
+    fi
+  fi
+  release_git_lock
+}
+
+# Anything that would let a container reach the metadata service as root, or
+# take over the host (and with it the Roles Anywhere key), is refused.
+unsafe_services() {
+  jq -r '
+    (.services // {}) | to_entries[] | .key as $s | .value |
+    (if .privileged == true then "\($s): privileged" else empty end),
+    (if (.network_mode // "") == "host" then "\($s): network_mode host" else empty end),
+    (if (.pid // "") == "host" then "\($s): pid host" else empty end),
+    (if (.ipc // "") == "host" then "\($s): ipc host" else empty end),
+    (if (.userns_mode // "") == "host" then "\($s): userns_mode host" else empty end),
+    ((.cap_add // [])[] | ascii_upcase | sub("^CAP_"; "")
+      | select(IN("ALL", "SYS_ADMIN", "SYS_MODULE", "SYS_PTRACE", "SYS_RAWIO", "DAC_READ_SEARCH", "NET_ADMIN", "BPF"))
+      | "\($s): cap_add \(.)"),
+    ((.volumes // [])[] | select(.type == "bind") | .source
+      | select(test("^/(var/)?run/docker\\.sock$|^/$|^/(etc|root|boot|proc|sys|dev|var/lib/docker|run/jarvis/env|var/lib/cloud)(/|$)"))
+      | "\($s): bind-mounts \(.)"),
+    ((.devices // [])[] | "\($s): device \(.source // .)")
+  '
+}
+
+deploy() {
+  local file="$APP_DIR/$COMPOSE_FILE"
+  if [ ! -f "$file" ]; then
+    log "no $COMPOSE_FILE in jarvis-brain yet; nothing to run"
+    return 0
+  fi
+  local -a compose=(docker compose --project-name jarvis --file "$file" --env-file "$COMPOSE_ENV")
+
+  local tree fp
+  # shellcheck disable=SC2086 # WATCH_PATHS is a space-separated list of paths
+  tree=$(as_app git -C "$APP_DIR" ls-tree HEAD -- $WATCH_PATHS "$COMPOSE_FILE" | sha256sum | cut -d' ' -f1)
+  fp="$tree $(cat /run/jarvis/secrets.sha256 2>/dev/null) $(sha256sum <"$COMPOSE_ENV" | cut -d' ' -f1)"
+  if [ "$fp" = "$(cat "$STATE/deployed" 2>/dev/null)" ]; then
+    return 0
+  fi
+  if [ "$fp" = "$(cat "$STATE/failed" 2>/dev/null)" ] && [ -z "$(find "$STATE/failed" -mmin +60 2>/dev/null)" ]; then
+    return 0 # this exact input failed less than an hour ago; logged then
+  fi
+
+  local cfg bad
+  if ! cfg=$("${compose[@]}" config --format json 2>&1); then
+    log "compose config is invalid: $cfg"
+    echo "$fp" >"$STATE/failed"
+    return 1
+  fi
+  bad=$(unsafe_services <<<"$cfg")
+  if [ -n "$bad" ]; then
+    log "refusing to deploy, unsafe settings:"
+    while IFS= read -r line; do log "  $line"; done <<<"$bad"
+    echo "$fp" >"$STATE/failed"
+    return 1
+  fi
+
+  log "deploying (${tree:0:12})"
+  if "${compose[@]}" up -d --build --remove-orphans; then
+    echo "$fp" >"$STATE/deployed"
+    rm -f "$STATE/failed"
+    log "deployed"
+  else
+    echo "$fp" >"$STATE/failed"
+    log "deploy failed; retried on the next change, or in an hour"
+    return 1
+  fi
+}
+
+install -d -m 0700 "$STATE"
+if [ ! -s "$KEY" ]; then
+  log "no deploy key yet (SSM $SSM_PREFIX/host/deploy_key is still a placeholder?)"
+  exit 0
+fi
+sync_repo || exit 1
+deploy

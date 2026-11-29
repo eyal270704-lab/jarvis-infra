@@ -1,0 +1,16 @@
+[Unit]
+Description=Block the Hetzner metadata service for everything but root
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target docker.service cloudflared.service jarvis-secrets.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/jarvis/metadata-guard.nft
+ExecStop=/usr/sbin/nft delete table inet jarvis_guard
+
+[Install]
+WantedBy=sysinit.target
+RequiredBy=docker.service

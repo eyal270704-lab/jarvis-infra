@@ -15,3 +15,7 @@ output "app_url" {
 output "ssh_host" {
   value = local.ssh_host
 }
+
+output "ntfy_url" {
+  value = "https://${local.ntfy_host}"
+}

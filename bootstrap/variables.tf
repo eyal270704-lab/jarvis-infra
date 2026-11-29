@@ -31,3 +31,24 @@ variable "budget_limits_usd" {
     "jarvis-10usd" = 10
   }
 }
+
+variable "app_parameters" {
+  description = "SSM parameters under /jarvis/app/ (name => what it is). host/* is for the server itself; env/<group>/<NAME> becomes NAME in /run/jarvis/env/<group>.env for Docker Compose."
+  type        = map(string)
+  default = {
+    "host/tunnel_token"               = "cloudflared connector token. Written by the envs/prod apply, not by hand."
+    "host/client_cert"                = "Roles Anywhere client certificate (public). Written by the envs/prod apply on every renewal."
+    "host/deploy_key"                 = "OpenSSH private key of the read-write deploy key on eyal270704-lab/jarvis-brain."
+    "env/app/CLAUDE_CODE_OAUTH_TOKEN" = "Claude Code login for headless runs (claude setup-token). Pro plan, not an API key."
+    "env/app/NTFY_TOKEN"              = "ntfy access token Jarvis publishes with."
+    "env/app/NTFY_TOPIC"              = "ntfy topic name (a random string, treated as a secret)."
+    "env/app/IG_TOKEN"                = "Instagram Graph API token."
+    "env/ntfy/NTFY_AUTH_USERS"        = "ntfy server users, user:bcrypt-hash:role, comma-separated."
+    "env/ntfy/NTFY_AUTH_TOKENS"       = "ntfy server tokens, user:token:label, comma-separated (Jarvis's and the phone's)."
+  }
+
+  validation {
+    condition     = alltrue([for k in keys(var.app_parameters) : can(regex("^(host/[a-z0-9_]+|env/[a-z0-9][a-z0-9_-]*/[A-Za-z_][A-Za-z0-9_]*)$", k))])
+    error_message = "Names are host/<name> or env/<group>/<ENV_NAME>."
+  }
+}

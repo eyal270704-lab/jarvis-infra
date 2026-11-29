@@ -26,3 +26,26 @@ variable "access_allowed_emails" {
   type        = list(string)
   sensitive   = true
 }
+
+variable "aws_region" {
+  type    = string
+  default = "eu-central-1"
+}
+
+variable "aws_profile" {
+  description = "Local AWS CLI profile (IAM Identity Center). Null in CI."
+  type        = string
+  default     = null
+}
+
+variable "app_repo" {
+  description = "The app the server pulls (SSH, with the deploy key from SSM)."
+  type        = string
+  default     = "git@github.com:eyal270704-lab/jarvis-brain.git"
+}
+
+variable "tunnel_secret_generation" {
+  description = "Bump to rotate the tunnel secret. 2 = rotated in M2, once the token left user_data."
+  type        = number
+  default     = 2
+}

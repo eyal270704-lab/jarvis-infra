@@ -22,7 +22,7 @@ resource "hcloud_server" "this" {
   location     = var.location
   ssh_keys     = [hcloud_ssh_key.admin.id] # also stops Hetzner from emailing a root password
   firewall_ids = [hcloud_firewall.deny_inbound.id]
-  backups      = false # stateless in M1; the vault is a git clone and lives on GitHub
+  backups      = false # stateless: the vault is a git clone that lives on GitHub, secrets live in SSM
   labels       = var.labels
 
   public_net {
@@ -30,18 +30,36 @@ resource "hcloud_server" "this" {
     ipv6_enabled = true
   }
 
-  # sensitive(): the rendered file carries the tunnel token, so plans show
-  # "(sensitive value)" instead of printing it to public CI logs.
+  # sensitive(): the rendered file carries the Roles Anywhere client key, so
+  # plans show "(sensitive value)" instead of printing it to public CI logs.
   user_data = sensitive(templatefile("${path.module}/cloud-init.yaml.tftpl", {
-    admin_user     = var.admin_user
-    ssh_public_key = var.ssh_public_key
-    tunnel_token   = var.tunnel_token
+    admin_user             = var.admin_user
+    ssh_public_key         = var.ssh_public_key
+    aws_region             = var.aws_region
+    trust_anchor_arn       = var.rolesanywhere.trust_anchor_arn
+    profile_arn            = var.rolesanywhere.profile_arn
+    role_arn               = var.rolesanywhere.role_arn
+    client_cert_pem        = var.rolesanywhere.client_cert_pem
+    client_key_pem         = var.client_key_pem
+    signing_helper_version = var.signing_helper.version
+    signing_helper_sha256  = var.signing_helper.sha256
+    ssm_prefix             = var.ssm_prefix
+    app_repo               = var.app.repo
+    app_branch             = var.app.branch
+    app_dir                = var.app.dir
+    compose_file           = var.app.compose_file
+    watch_paths            = join(" ", var.app.watch_paths)
+    app_uid                = var.app.uid
+    files                  = { for f in fileset("${path.module}/files", "*") : f => file("${path.module}/files/${f}") }
   }))
 
   lifecycle {
-    # cloud-init runs on first boot only. Without this, editing the template or
-    # rotating the token would silently plan a destroy-and-recreate of the server.
-    # To re-run it on purpose: terraform apply -replace=module.vps.hcloud_server.this
+    # cloud-init runs on first boot only. Without this, editing the template
+    # would silently plan a destroy-and-recreate of the server. The server is
+    # stateless, so rebuilding on purpose is safe: run the terraform workflow by
+    # hand with replace_server, or locally
+    #   terraform apply -replace=module.vps.hcloud_server.this
+    # Secrets don't need a rebuild: they come from SSM at runtime.
     ignore_changes = [user_data, ssh_keys, image]
   }
 }

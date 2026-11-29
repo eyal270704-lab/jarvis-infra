@@ -1,0 +1,20 @@
+[Unit]
+Description=cloudflared tunnel (remotely managed)
+After=network-online.target jarvis-metadata-guard.service
+Wants=network-online.target
+# The token arrives from SSM (jarvis-secrets), which (re)starts this unit. Once
+# written, the file stays on disk, so the tunnel (and with it SSH) comes back
+# after a reboot even when AWS can't be reached.
+ConditionFileNotEmpty=/etc/cloudflared/tunnel.env
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=/etc/cloudflared/tunnel.env
+ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel run
+Restart=always
+RestartSec=10s
+DynamicUser=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

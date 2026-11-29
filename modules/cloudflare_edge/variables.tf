@@ -36,6 +36,24 @@ variable "app_service" {
   default     = "hello_world"
 }
 
+variable "ntfy_subdomain" {
+  description = "Push notifications: <ntfy_subdomain>.<domain>. Not behind Access (ntfy has its own token auth)."
+  type        = string
+  default     = "ntfy"
+}
+
+variable "ntfy_service" {
+  description = "Where the tunnel sends ntfy traffic on the server."
+  type        = string
+  default     = "http_status:503"
+}
+
+variable "tunnel_secret_generation" {
+  description = "Bump to rotate the tunnel secret (and so the connector token)."
+  type        = number
+  default     = 1
+}
+
 variable "allowed_emails" {
   description = "The only identities Access lets in."
   type        = list(string)

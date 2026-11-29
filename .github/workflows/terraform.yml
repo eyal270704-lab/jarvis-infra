@@ -3,6 +3,8 @@ name: terraform
 # PR:   checks (no cloud creds) -> plan with the read-only role + read-only tokens
 # main: checks -> apply in the "prod" environment (owner approval), which
 #       re-plans, re-runs the policy check on that exact plan, then applies it.
+# Manual run on main (workflow_dispatch): the same apply; with replace_server it
+#       also rebuilds the VPS (stateless: code from git, secrets from SSM).
 on:
   pull_request:
     paths: &paths
@@ -17,6 +19,11 @@ on:
     branches: [main]
     paths: *paths
   workflow_dispatch:
+    inputs:
+      replace_server:
+        description: "Rebuild the VPS too (-replace=module.vps.hcloud_server.this)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -75,6 +82,11 @@ jobs:
           tar -xzf "$f" conftest && sudo mv conftest /usr/local/bin/
       - name: policy unit tests
         run: conftest verify --policy policy
+      - name: server scripts (shellcheck, python syntax)
+        run: |
+          command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck
+          shellcheck modules/hetzner_vps/files/*.sh
+          python3 -m py_compile modules/hetzner_vps/files/*.py
 
   plan:
     if: github.event_name == 'pull_request'
@@ -134,7 +146,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   apply:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: checks
     runs-on: ubuntu-latest
     environment: prod # required reviewer: the owner; OIDC sub becomes repo:...:environment:prod
@@ -184,7 +196,9 @@ jobs:
           -backend-config="use_lockfile=true"
           -backend-config="encrypt=true"
       - name: plan
-        run: terraform -chdir="$STACK_DIR" plan -input=false -lock-timeout=5m -out=tfplan
+        env:
+          REPLACE: ${{ inputs.replace_server && '-replace=module.vps.hcloud_server.this' || '' }}
+        run: terraform -chdir="$STACK_DIR" plan -input=false -lock-timeout=5m ${REPLACE:+"$REPLACE"} -out=tfplan
       - name: policy check on the exact plan being applied
         run: |
           terraform -chdir="$STACK_DIR" show -json tfplan > plan.json

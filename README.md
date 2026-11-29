@@ -17,17 +17,18 @@ The always-on budget is $5–10 a month.
 
 ## Layout
 ```
-bootstrap/   one-time: S3 state bucket, GitHub OIDC role, budgets
-modules/     hetzner_vps, cloudflare_edge, aws_baseline, aws_secrets, aws_media, aws_queue, aws_watchdog, aws_agentcore
+bootstrap/   human-applied: S3 state bucket, GitHub OIDC roles, budgets, CloudTrail, the SSM parameters
+modules/     hetzner_vps, cloudflare_edge, aws_vps_identity, ssm_put_value (later: aws_media, aws_queue, aws_watchdog, aws_agentcore)
 envs/prod/   the live stack, composed from modules
-compose/     docker-compose for the VPS
 docs/adr/    architecture decision records
+docs/app-contract.md   what the server gives the app (jarvis-brain) and expects back
 ```
+The app and its `compose.yaml` live in jarvis-brain; the server pulls and builds it (ADR 0003).
 
 ## Rules
 - **No secrets in git, ever.**
   - Tokens live in AWS SSM Parameter Store (SecureString).
-  - Terraform creates each parameter with a placeholder and `ignore_changes = [value]`, so real values never reach state or code.
+  - Terraform (bootstrap) creates each parameter with a write-only placeholder (`value_wo`), so real values never reach state or code. Not `ignore_changes = [value]`: that still stores the value the refresh reads.
   - `*.tfvars`, state and keys are git-ignored.
   - A gitleaks scan runs on every push, and GitHub push protection is on.
 - **No long-lived cloud keys.**
@@ -36,7 +37,8 @@ docs/adr/    architecture decision records
   - The VPS uses IAM Roles Anywhere.
 - State lives in S3 with native locking (`use_lockfile`).
 - Changes go through a PR: fmt, validate, tflint, trivy and `plan` on the PR, then `apply` on merge behind an environment approval.
-- Every plan passes a policy check (`policy/`, conftest): no IAM role may trust the GitHub OIDC provider unless `sub` is pinned to exact values for this repo.
+- Every plan passes a policy check (`policy/`, conftest): no IAM role may trust the GitHub OIDC provider unless `sub` is pinned to exact values for this repo; a role trusting Roles Anywhere must pin the certificate CN; only allowlisted providers and IAM types, and nothing that creates principals behind Terraform's back (CloudFormation, Cloud Control).
+- The server deploys itself: a timer pulls jarvis-brain and runs `docker compose up -d --build`. Nothing connects in.
 
 ## Setup (once, before the first plan)
 1. **Cloudflare Zero Trust:** open Zero Trust in the dashboard once, pick a team name and
@@ -57,3 +59,20 @@ docs/adr/    architecture decision records
    CI never applies it.
 
 The read-write tokens are never in GitHub: the `prod` apply job reads them from SSM.
+
+5. **M2, the app** (ADR 0003, before merging the M2 PR):
+   1. Apply bootstrap: it creates the `/jarvis/app/...` parameters as placeholders.
+   2. `ssh-keygen -t ed25519 -N "" -C jarvis-1-deploy -f deploy_key`; add `deploy_key.pub` to
+      jarvis-brain → Settings → Deploy keys, **Allow write access**; then
+      `aws ssm put-parameter --overwrite --type SecureString --name /jarvis/app/host/deploy_key --value "$(cat deploy_key)"`
+      and delete both files.
+   3. The same `put-parameter` for each `env/...` value the app needs (`docs/app-contract.md`).
+   4. Merge, but **reject** the apply the merge starts (it would rotate the tunnel under the
+      old server). Run the terraform workflow by hand on main with **replace_server** and
+      approve that one: a single apply rotates the tunnel, creates the identity, writes the
+      token and rebuilds the server.
+
+   The CA, the server's key and the tunnel token need nothing from you.
+
+**Rebuilding the server** is always safe (stateless): the workflow with `replace_server`, or
+`terraform apply -replace=module.vps.hcloud_server.this`.

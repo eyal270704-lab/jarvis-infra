@@ -1,0 +1,29 @@
+#!/usr/sbin/nft -f
+# Hetzner's metadata service (169.254.169.254) hands out user_data, which holds
+# this server's Roles Anywhere key, to anyone who asks, without auth. Only root
+# may ask (cloud-init does, at boot). Everything else is refused:
+#   - local processes not running as root (cloudflared, jarvis-app, ...)
+#   - every Docker container on a bridge network: their packets are routed, so
+#     they pass the forward hook, where there is no uid to exempt.
+# Containers in the host network namespace would show up in "output" with their
+# uid, which is 0 for a root container: jarvis-deploy refuses network_mode: host.
+#
+# Own table, own base chains, priority before Docker's: a drop in any base chain
+# is final, whatever Docker's iptables-nft rules accept later. Never touches
+# other tables, so it can't wipe Docker's rules (unlike /etc/nftables.conf,
+# which starts with "flush ruleset").
+
+table inet jarvis_guard
+delete table inet jarvis_guard
+
+table inet jarvis_guard {
+	chain output {
+		type filter hook output priority filter - 10; policy accept;
+		ip daddr 169.254.169.254 meta skuid != 0 counter reject with icmpx admin-prohibited
+	}
+
+	chain forward {
+		type filter hook forward priority filter - 10; policy accept;
+		ip daddr 169.254.169.254 counter drop
+	}
+}

@@ -6,9 +6,12 @@ provider_arn := "arn:aws:iam::111111111111:oidc-provider/token.actions.githubuse
 
 boundary := "arn:aws:iam::111111111111:policy/jarvis-infra-ci-workload-boundary"
 
+aws := "registry.terraform.io/hashicorp/aws"
+
 role(trust) := {"resource_changes": [{
 	"address": "aws_iam_role.test",
 	"type": "aws_iam_role",
+	"provider_name": aws,
 	"change": {
 		"actions": ["create"],
 		"after": {"assume_role_policy": json.marshal(trust), "permissions_boundary": boundary},
@@ -87,6 +90,7 @@ test_unknown_trust_fails if {
 	inp := {"resource_changes": [{
 		"address": "aws_iam_role.test",
 		"type": "aws_iam_role",
+		"provider_name": aws,
 		"change": {
 			"actions": ["create"],
 			"after": {"permissions_boundary": boundary},
@@ -100,6 +104,7 @@ test_missing_boundary_fails if {
 	inp := {"resource_changes": [{
 		"address": "aws_iam_role.test",
 		"type": "aws_iam_role",
+		"provider_name": aws,
 		"change": {
 			"actions": ["create"],
 			"after": {"assume_role_policy": json.marshal({"Statement": [{"Effect": "Allow", "Principal": {"Service": "lambda.amazonaws.com"}}]})},
@@ -113,6 +118,7 @@ test_deleted_role_ignored if {
 	inp := {"resource_changes": [{
 		"address": "aws_iam_role.old",
 		"type": "aws_iam_role",
+		"provider_name": aws,
 		"change": {"actions": ["delete"], "after": null, "after_unknown": {}},
 	}]}
 	count(deny) == 0 with input as inp
@@ -121,4 +127,134 @@ test_deleted_role_ignored if {
 test_mutable_name_form_fails if {
 	# The old names-only form would match a re-created repo of the same name.
 	count(deny) == 1 with input as role(github_trust("StringEquals", "repo:eyal270704-lab/jarvis-infra:environment:prod"))
+}
+
+# ------------------------------------------------------------ Roles Anywhere
+
+anchors := "arn:aws:rolesanywhere:eu-central-1:111111111111:trust-anchor/*"
+
+ra_trust(conditions) := {"Version": "2012-10-17", "Statement": [{
+	"Effect": "Allow",
+	"Action": ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"],
+	"Principal": {"Service": "rolesanywhere.amazonaws.com"},
+	"Condition": conditions,
+}]}
+
+test_rolesanywhere_pinned_passes if {
+	trust := ra_trust({
+		"ArnLike": {"aws:SourceArn": anchors},
+		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1", "aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca"},
+	})
+	count(deny) == 0 with input as role(trust)
+}
+
+test_rolesanywhere_without_cn_fails if {
+	trust := ra_trust({"ArnLike": {"aws:SourceArn": anchors}})
+	count(deny) == 1 with input as role(trust)
+}
+
+test_rolesanywhere_wildcard_cn_fails if {
+	trust := ra_trust({
+		"ArnLike": {"aws:SourceArn": anchors},
+		"StringLike": {"aws:PrincipalTag/x509Subject/CN": "jarvis-*"},
+	})
+	count(deny) == 1 with input as role(trust)
+}
+
+test_rolesanywhere_loose_operator_next_to_exact_cn_fails if {
+	trust := ra_trust({
+		"ArnLike": {"aws:SourceArn": anchors},
+		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1"},
+		"StringLike": {"aws:PrincipalTag/x509Subject/CN": "*"},
+	})
+	count(deny) == 1 with input as role(trust)
+}
+
+test_rolesanywhere_without_source_arn_fails if {
+	trust := ra_trust({"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1"}})
+	count(deny) == 1 with input as role(trust)
+}
+
+test_rolesanywhere_any_source_arn_fails if {
+	trust := ra_trust({
+		"ArnLike": {"aws:SourceArn": "*"},
+		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1"},
+	})
+	count(deny) == 1 with input as role(trust)
+}
+
+# ------------------------------------------------------- resource allowlist
+
+change(type, provider, actions) := {"resource_changes": [{
+	"address": sprintf("%s.test", [type]),
+	"mode": "managed",
+	"type": type,
+	"provider_name": provider,
+	"change": {"actions": actions, "after": {}, "after_unknown": {}},
+}]}
+
+test_cloudformation_stack_fails if {
+	count(deny) == 1 with input as change("aws_cloudformation_stack", aws, ["create"])
+}
+
+test_cloudcontrol_resource_fails if {
+	count(deny) == 1 with input as change("aws_cloudcontrolapi_resource", aws, ["create"])
+}
+
+test_awscc_iam_role_fails if {
+	# both: the provider isn't allowed, and it isn't an aws_iam_role either
+	count(deny) == 1 with input as change("awscc_iam_role", "registry.terraform.io/hashicorp/awscc", ["create"])
+}
+
+test_unknown_provider_fails if {
+	count(deny) == 1 with input as change("null_resource", "registry.terraform.io/hashicorp/null", ["create"])
+}
+
+test_iam_user_fails if {
+	count(deny) == 1 with input as change("aws_iam_user", aws, ["create"])
+}
+
+test_iam_access_key_fails if {
+	count(deny) == 1 with input as change("aws_iam_access_key", aws, ["create"])
+}
+
+test_iam_oidc_provider_fails if {
+	count(deny) == 1 with input as change("aws_iam_openid_connect_provider", aws, ["update"])
+}
+
+test_replace_of_forbidden_type_fails if {
+	count(deny) == 1 with input as change("aws_cloudformation_stack", aws, ["delete", "create"])
+}
+
+test_delete_of_forbidden_type_passes if {
+	# removing one is always fine
+	count(deny) == 0 with input as change("aws_cloudformation_stack", aws, ["delete"])
+}
+
+test_noop_passes if {
+	count(deny) == 0 with input as change("aws_iam_user", aws, ["no-op"])
+}
+
+test_data_source_ignored if {
+	inp := {"resource_changes": [{
+		"address": "data.http.x",
+		"mode": "data",
+		"type": "http",
+		"provider_name": "registry.terraform.io/hashicorp/http",
+		"change": {"actions": ["read"], "after": {}, "after_unknown": {}},
+	}]}
+	count(deny) == 0 with input as inp
+}
+
+test_allowed_resources_pass if {
+	inp := {"resource_changes": [
+		{"address": "a", "mode": "managed", "type": "aws_iam_role_policy", "provider_name": aws, "change": {"actions": ["create"]}},
+		{"address": "b", "mode": "managed", "type": "aws_rolesanywhere_trust_anchor", "provider_name": aws, "change": {"actions": ["create"]}},
+		{"address": "c", "mode": "managed", "type": "tls_private_key", "provider_name": "registry.terraform.io/hashicorp/tls", "change": {"actions": ["create"]}},
+		{"address": "d", "mode": "managed", "type": "terraform_data", "provider_name": "terraform.io/builtin/terraform", "change": {"actions": ["create"]}},
+		{"address": "e", "mode": "managed", "type": "hcloud_server", "provider_name": "registry.terraform.io/hetznercloud/hcloud", "change": {"actions": ["delete", "create"]}},
+		{"address": "f", "mode": "managed", "type": "cloudflare_dns_record", "provider_name": "registry.terraform.io/cloudflare/cloudflare", "change": {"actions": ["update"]}},
+		{"address": "g", "mode": "managed", "type": "random_bytes", "provider_name": "registry.terraform.io/hashicorp/random", "change": {"actions": ["create"]}},
+	]}
+	count(deny) == 0 with input as inp
 }

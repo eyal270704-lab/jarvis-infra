@@ -41,5 +41,8 @@
   **M2 (before any container):** block the metadata endpoint for everything but root
   (nftables owner match + Docker `DOCKER-USER` rule), move secrets to SSM via IAM Roles
   Anywhere, and rotate the tunnel secret once delivery no longer uses user_data.
+  **Done in ADR 0003:** guard (own nftables table, output + forward hooks), token from SSM,
+  secret rotated. user_data still carries the Roles Anywhere key, root-only on the box
+  and useless off the server's IPs.
 - **`ignore_changes` on `user_data`:** cloud-init edits don't reach a running server.
   That's deliberate (no surprise rebuilds); `terraform apply -replace=...` rebuilds on purpose.

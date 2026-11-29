@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.10"
+  required_version = ">= 1.11" # write-only arguments
 
   required_providers {
     hcloud = {
@@ -14,6 +14,14 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.7"
     }
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.1"
+    }
   }
 }
 
@@ -23,3 +31,14 @@ terraform {
 # for apply, fetched inside the approved prod job only.
 provider "hcloud" {}
 provider "cloudflare" {}
+
+# AWS: OIDC credentials in CI (ci-plan on PRs, ci-apply in prod), SSO locally.
+# Nothing in this stack reads an SSM value at plan time: ci-plan is denied that.
+provider "aws" {
+  region  = var.aws_region
+  profile = var.aws_profile
+
+  default_tags {
+    tags = local.labels
+  }
+}

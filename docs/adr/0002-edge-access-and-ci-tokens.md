@@ -11,7 +11,9 @@
    loopback only. The server reaches the world only through cloudflared's outbound tunnel.
 3. **Admin SSH through the tunnel, behind Access** (`ssh.<domain>`, laptop runs
    `cloudflared access ssh`), instead of Tailscale: one fewer agent and one fewer
-   secret (no Tailscale auth key). Break-glass: the Hetzner web console / rescue mode.
+   secret (no Tailscale auth key). SSH therefore depends on cloudflared being healthy.
+   Break-glass is **rescue mode only** (Hetzner boots a rescue system with an SSH key,
+   mount the disk and fix it): no account has a password, so the web console can't log in.
 4. **Access login: One-time PIN to the owner's email.** No OAuth client secret to manage.
    Google login can be added later without touching the apps.
 5. **CI tokens split by trust.**

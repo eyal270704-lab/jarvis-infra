@@ -20,10 +20,12 @@ github_trust(op, subs) := {"Version": "2012-10-17", "Statement": [{
 	"Effect": "Allow",
 	"Action": "sts:AssumeRoleWithWebIdentity",
 	"Principal": {"Federated": provider_arn},
-	"Condition": {
-		"StringEquals": {"token.actions.githubusercontent.com:aud": "sts.amazonaws.com"},
-		op: {"token.actions.githubusercontent.com:sub": subs},
-	},
+	# object.union merges the two blocks when op is also StringEquals, the way
+	# aws_iam_policy_document emits one StringEquals {aud, sub} block.
+	"Condition": object.union(
+		{"StringEquals": {"token.actions.githubusercontent.com:aud": "sts.amazonaws.com"}},
+		{op: {"token.actions.githubusercontent.com:sub": subs}}, # merged recursively
+	),
 }]}
 
 test_pinned_environment_passes if {

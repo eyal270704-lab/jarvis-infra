@@ -93,8 +93,14 @@ instant delivery), users, ACL and tokens from `env/ntfy/`.
 the metadata guard or hand a container the host (and the server's AWS key):
 `privileged: true`; `network_mode: host`; `pid`, `ipc` or `userns_mode: host`;
 `cap_add` of `ALL`, `SYS_ADMIN`, `SYS_MODULE`, `SYS_PTRACE`, `SYS_RAWIO`, `DAC_READ_SEARCH`,
-`NET_ADMIN`, `BPF`; `devices`; bind mounts of `docker.sock`, `/`, `/etc`, `/root`, `/boot`,
-`/proc`, `/sys`, `/dev`, `/var/lib/docker`, `/var/lib/cloud`, `/run/jarvis/env`.
+`NET_ADMIN`, `BPF`; `devices`; named volumes with `driver_opts`.
+
+Host paths are an allowlist, checked after `realpath` (so no `..` and no symlinks out):
+- bind mounts: only `APP_DIR` (`/srv/jarvis-brain`) and below;
+- `secrets:` and `configs:` with `file:`: `APP_DIR` and below, or `/run/jarvis/secrets/`.
+
+Env files are not mounted at all: use `env_file:` with `${ENV_DIR}/<group>.env`. The check
+is there to catch mistakes, not to stop a hostile commit on `main` (ADR 0003).
 
 Also on by default: `no-new-privileges` for every container (a service that needs setuid
 can set `security_opt: ["no-new-privileges:false"]`), logs capped at 3 x 10 MB per container.

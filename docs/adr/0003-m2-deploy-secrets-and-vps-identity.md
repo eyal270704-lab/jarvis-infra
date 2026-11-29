@@ -20,8 +20,13 @@ A systemd timer on the server (`jarvis-deploy.timer`, every 2 minutes) runs
    the `mkdir` lock of `scripts/git-lock.sh`), so it never races the autosave container.
    Local commits or conflicting edits are left to autosave, which already rebases and pushes;
 3. refuses a compose file that could undo the metadata guard or own the host (privileged,
-   `network_mode: host`, `pid: host`, dangerous `cap_add`, binds of `docker.sock`, `/`,
-   `/etc`, ...);
+   `network_mode: host`, `pid: host`, dangerous `cap_add`, devices). Host paths are an
+   allowlist: bind mounts only from the checkout, `secrets:`/`configs:` files only from the
+   checkout or `/run/jarvis/secrets`, resolved with `realpath` so `..` and symlinks can't
+   point out; named volumes with `driver_opts` (a bind or device in disguise) are refused.
+   This is **a guard against mistakes in jarvis-brain, not a boundary against a malicious
+   `main`**: whoever controls `main` controls what the server builds and runs, and a
+   container can still race a symlink in after the check (accepted risks);
 4. runs `docker compose up -d --build --remove-orphans` on `deploy/compose.yaml` when the
    watched paths (`deploy dashboard scripts`, not the vault), the secrets or the compose
    settings changed. A failed deploy is retried on the next change or after an hour.
@@ -161,8 +166,10 @@ Nothing to do for the CA, the server key or the tunnel token.
   anchor takes ci-apply (an approved apply of reviewed code) or an admin; the IP deny still holds.
 - **The deploy key can push**, and the server deploys what is on main. A compromised
   container holding the key (autosave) could push code that the server then builds and
-  runs. It runs as containers that pass the unsafe-settings check, not on the host. Autosave
-  pushes to main directly, so branch protection can't close this without changing autosave.
+  runs. It runs as containers that pass the unsafe-settings check, not on the host. That check is
+  a guard against mistakes, not a boundary: assume a hostile `main` can get past it.
+  Autosave pushes to main directly, so branch protection can't close this without changing
+  autosave.
 - **ntfy is public** (no Access). Its own auth must be deny-all (docs/app-contract.md).
 - **First boot depends on AWS:** no tunnel token until Roles Anywhere works, so no SSH;
   break-glass is rescue mode. After the first fetch the token is cached on disk.

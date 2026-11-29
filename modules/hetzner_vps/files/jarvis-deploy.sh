@@ -7,6 +7,8 @@
 #      (scripts/git-lock.sh: mkdir .git/jarvis-git.lock), so it never races the
 #      autosave container. Local commits or conflicting edits: left to autosave.
 #   3. Refuse compose files that could escape the metadata guard or own the host.
+#      A guard against mistakes in jarvis-brain, not a wall against a hostile main
+#      (ADR 0003, accepted risks).
 #   4. docker compose up -d --build when the watched paths, the secrets or the
 #      compose settings changed since the last successful deploy. A failed
 #      deploy is retried when something changes, or after an hour.
@@ -75,7 +77,7 @@ sync_repo() {
 
 # Anything that would let a container reach the metadata service as root, or
 # take over the host (and with it the Roles Anywhere key), is refused.
-unsafe_services() {
+unsafe_settings() {
   jq -r '
     (.services // {}) | to_entries[] | .key as $s | .value |
     (if .privileged == true then "\($s): privileged" else empty end),
@@ -86,11 +88,52 @@ unsafe_services() {
     ((.cap_add // [])[] | ascii_upcase | sub("^CAP_"; "")
       | select(IN("ALL", "SYS_ADMIN", "SYS_MODULE", "SYS_PTRACE", "SYS_RAWIO", "DAC_READ_SEARCH", "NET_ADMIN", "BPF"))
       | "\($s): cap_add \(.)"),
-    ((.volumes // [])[] | select(.type == "bind") | .source
-      | select(test("^/(var/)?run/docker\\.sock$|^/$|^/(etc|root|boot|proc|sys|dev|var/lib/docker|run/jarvis/env|var/lib/cloud)(/|$)"))
-      | "\($s): bind-mounts \(.)"),
     ((.devices // [])[] | "\($s): device \(.source // .)")
-  '
+  ' <<<"$1"
+  # A named volume with driver_opts can be a bind (o: bind, device: /etc) in disguise.
+  jq -r '
+    (.volumes // {}) | to_entries[] | select((.value.driver_opts // {}) | length > 0)
+    | "volume \(.key): driver_opts"
+  ' <<<"$1"
+}
+
+# True if path $1 is root $2 or under it.
+under() { [ "$1" = "$2" ] || [[ "$1" == "$2"/* ]]; }
+
+# Host paths are an allowlist: bind mounts only from the checkout; secrets and
+# configs files from the checkout or /run/jarvis/secrets. Paths are resolved
+# with realpath (symlinks and ..), so a link in the repo pointing at /etc fails.
+# A container could still swap a directory for a symlink after this check: it
+# is a guard against mistakes, not a boundary.
+unsafe_paths() {
+  local app rec kind rest label src real
+  app=$(realpath -m -- "$APP_DIR")
+  while IFS= read -r -d '' rec; do
+    kind=${rec%%$'\t'*}
+    rest=${rec#*$'\t'}
+    label=${rest%%$'\t'*}
+    src=${rest#*$'\t'}
+    if [[ "$src" != /* || "/$src/" == */../* ]]; then
+      echo "$label: $src is not an absolute path without .."
+      continue
+    fi
+    real=$(realpath -m -- "$src")
+    under "$real" "$app" && continue
+    if [ "$kind" = file ]; then
+      under "$real" /run/jarvis/secrets && continue
+      echo "$label: $src ($real) is outside $APP_DIR and /run/jarvis/secrets"
+    else
+      echo "$label: bind-mounts $src ($real), outside $APP_DIR"
+    fi
+  done < <(jq -j '
+    ((.services // {}) | to_entries[] | .key as $s
+      | (.value.volumes // [])[] | select(.type == "bind")
+      | "bind\t\($s)\t\(.source)\u0000"),
+    ((.secrets // {}) | to_entries[] | select(.value.file != null)
+      | "file\tsecret \(.key)\t\(.value.file)\u0000"),
+    ((.configs // {}) | to_entries[] | select(.value.file != null)
+      | "file\tconfig \(.key)\t\(.value.file)\u0000")
+  ' <<<"$1")
 }
 
 deploy() {
@@ -118,7 +161,10 @@ deploy() {
     echo "$fp" >"$STATE/failed"
     return 1
   fi
-  bad=$(unsafe_services <<<"$cfg")
+  bad=$(
+    unsafe_settings "$cfg"
+    unsafe_paths "$cfg"
+  )
   if [ -n "$bad" ]; then
     log "refusing to deploy, unsafe settings:"
     while IFS= read -r line; do log "  $line"; done <<<"$bad"

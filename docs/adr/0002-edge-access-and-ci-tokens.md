@@ -27,10 +27,16 @@
    policies and on roles without the workload boundary.
 
 ## Accepted risks
-- **The tunnel token is in Terraform state** (the token data source) and in cloud-init
-  on the server (root-only files). Whoever can read state can run a connector for this
-  tunnel. State readers: the owner (SSO + MFA), ci-plan and ci-apply. ci-plan is
-  reachable only from PRs on this repo; GitHub gives fork PRs no OIDC token. M2 moves
-  secrets to SSM via IAM Roles Anywhere and adds token rotation.
+- **The tunnel secret is in Terraform state** (`random_bytes`). Whoever can read state
+  can run a connector for this tunnel. State readers: the owner (SSO + MFA), ci-plan and
+  ci-apply. ci-plan is reachable only from PRs on this repo; GitHub gives fork PRs no
+  OIDC token.
+- **On the server**, the token sits in `/etc/cloudflared/tunnel.env` (0600 root, read by
+  systemd; cloudflared runs as a dynamic user), but it is also inside `user_data`, and
+  the Hetzner metadata service (`169.254.169.254/hetzner/v1/userdata`) serves that to
+  **any local process** without auth. In M1 nothing else runs on the box.
+  **M2 (before any container):** block the metadata endpoint for everything but root
+  (nftables owner match + Docker `DOCKER-USER` rule), move secrets to SSM via IAM Roles
+  Anywhere, and rotate the tunnel secret once delivery no longer uses user_data.
 - **`ignore_changes` on `user_data`:** cloud-init edits don't reach a running server.
   That's deliberate (no surprise rebuilds); `terraform apply -replace=...` rebuilds on purpose.

@@ -21,10 +21,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: terraform-prod
-  cancel-in-progress: false # never kill an apply halfway
-
 env:
   TF_IN_AUTOMATION: "1"
   TF_INPUT: "0"
@@ -84,6 +80,11 @@ jobs:
     if: github.event_name == 'pull_request'
     needs: checks
     runs-on: ubuntu-latest
+    # One plan per PR; a new push supersedes the old one. State access is
+    # serialized by the S3 lockfile (-lock-timeout), not by this group.
+    concurrency:
+      group: plan-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
       id-token: write # OIDC -> jarvis-infra-ci-plan (sub: repo:...:pull_request)
@@ -137,6 +138,11 @@ jobs:
     needs: checks
     runs-on: ubuntu-latest
     environment: prod # required reviewer: the owner; OIDC sub becomes repo:...:environment:prod
+    # Own group, so PR runs can never cancel or wait behind an apply. A newer
+    # pending apply replaces an older pending one; it plans from newer main.
+    concurrency:
+      group: terraform-apply
+      cancel-in-progress: false # never kill an apply halfway
     permissions:
       contents: read
       id-token: write

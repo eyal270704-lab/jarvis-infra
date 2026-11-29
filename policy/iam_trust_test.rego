@@ -81,6 +81,51 @@ test_wildcard_principal_fails if {
 	count(deny) == 1 with input as role(trust)
 }
 
+test_federated_wildcard_fails if {
+	trust := {"Statement": [{"Effect": "Allow", "Action": "sts:AssumeRoleWithWebIdentity", "Principal": {"Federated": "*"}}]}
+	count(deny) == 1 with input as role(trust)
+}
+
+# The stack's account, the way `terraform show -json` carries data.aws_caller_identity.
+with_account(inp, id) := object.union(inp, {"prior_state": {"values": {"root_module": {"resources": [{
+	"address": "data.aws_caller_identity.current",
+	"mode": "data",
+	"type": "aws_caller_identity",
+	"values": {"account_id": id},
+}]}}}})
+
+aws_trust(principal) := {"Statement": [{"Effect": "Allow", "Action": "sts:AssumeRole", "Principal": {"AWS": principal}}]}
+
+test_own_account_principal_passes if {
+	inp := with_account(role(aws_trust(["arn:aws:iam::111111111111:root", "arn:aws:iam::111111111111:role/x", "111111111111"])), "111111111111")
+	count(deny) == 0 with input as inp
+}
+
+test_foreign_account_arn_fails if {
+	inp := with_account(role(aws_trust("arn:aws:iam::222222222222:root")), "111111111111")
+	count(deny) == 1 with input as inp
+}
+
+test_foreign_bare_account_id_fails if {
+	inp := with_account(role(aws_trust("222222222222")), "111111111111")
+	count(deny) == 1 with input as inp
+}
+
+test_foreign_account_in_list_fails if {
+	inp := with_account(role(aws_trust(["arn:aws:iam::111111111111:root", "arn:aws:sts::222222222222:assumed-role/r/s"])), "111111111111")
+	count(deny) == 1 with input as inp
+}
+
+test_unparseable_aws_principal_fails if {
+	inp := with_account(role(aws_trust("AROAEXAMPLEUNIQUEID")), "111111111111")
+	count(deny) == 1 with input as inp
+}
+
+test_aws_principal_without_known_account_fails if {
+	# no aws_caller_identity in the plan: fail closed
+	count(deny) == 1 with input as role(aws_trust("arn:aws:iam::111111111111:root"))
+}
+
 test_service_role_passes if {
 	trust := {"Statement": [{"Effect": "Allow", "Action": "sts:AssumeRole", "Principal": {"Service": "lambda.amazonaws.com"}}]}
 	count(deny) == 0 with input as role(trust)

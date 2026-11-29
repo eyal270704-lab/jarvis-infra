@@ -146,7 +146,10 @@ allowlist (aws, random, tls, hcloud, cloudflare, builtin), any `aws_iam_*` type 
 roles and their policies (no users, access keys, identity providers), and types that create
 principals without `aws_iam_role` (`aws_cloudformation_stack*`, `aws_cloudcontrolapi_resource`,
 Service Catalog, SSO admin). A role trusting Roles Anywhere must pin the subject CN exactly
-and `aws:SourceArn` to trust anchors. Rego unit tests cover each rule.
+and `aws:SourceArn` to trust anchors. Trust policies may not name `Federated: "*"`, nor an
+AWS principal outside this stack's account (taken from `data.aws_caller_identity` in the
+plan; if the plan has none, every account principal is refused). Rego unit tests cover
+each rule.
 
 ### 8. Rebuilds
 The server is stateless (code in git, secrets in SSM), so rebuilding it is safe:

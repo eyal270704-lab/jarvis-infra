@@ -85,6 +85,30 @@ wildcard_principal(st) if {
 	p == "*"
 }
 
+wildcard_principal(st) if {
+	some f in as_array(object.get(st.Principal, "Federated", []))
+	f == "*"
+}
+
+# This stack's own account, from data.aws_caller_identity, which the plan reads
+# (prior_state holds data sources read at plan time). If the plan has none,
+# the set is empty and every AWS account principal counts as foreign: fails closed.
+own_account_ids contains id if {
+	walk(object.get(input, "prior_state", {}), [_, node])
+	is_object(node)
+	node.type == "aws_caller_identity"
+	id := node.values.account_id
+}
+
+# The account of an AWS principal: a bare id, or an iam/sts ARN in any partition.
+# Anything else (unique ids like AROA..., malformed values) has none: foreign.
+principal_account(p) := p if regex.match(`^[0-9]{12}$`, p)
+
+principal_account(p) := parts[4] if {
+	regex.match(`^arn:aws[a-z-]*:(iam|sts)::[0-9]{12}:`, p)
+	parts := split(p, ":")
+}
+
 deny contains msg if {
 	some rc in roles
 	rc.change.after_unknown.assume_role_policy
@@ -113,6 +137,16 @@ deny contains msg if {
 	st.Effect == "Allow"
 	wildcard_principal(st)
 	msg := sprintf("%s: trust policy allows any principal (*)", [rc.address])
+}
+
+deny contains msg if {
+	some rc in roles
+	some st in statements(rc)
+	st.Effect == "Allow"
+	some p in as_array(object.get(st.Principal, "AWS", []))
+	p != "*" # reported as a wildcard above
+	not principal_account(p) in own_account_ids
+	msg := sprintf("%s: trust policy allows AWS principal %s, which is not in this stack's account", [rc.address, p])
 }
 
 # IAM enforces this too (RequireBoundary guardrail); failing at plan time is faster.

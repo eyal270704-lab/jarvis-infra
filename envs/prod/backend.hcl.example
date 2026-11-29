@@ -1,0 +1,7 @@
+# cp backend.hcl.example backend.hcl   (backend.hcl is git-ignored)
+bucket       = "jarvis-tfstate-<account-id>"
+key          = "prod/terraform.tfstate"
+region       = "eu-central-1"
+profile      = "jarvis-admin"
+use_lockfile = true
+encrypt      = true

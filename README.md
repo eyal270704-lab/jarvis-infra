@@ -36,3 +36,15 @@ docs/adr/    architecture decision records
   - The VPS uses IAM Roles Anywhere.
 - State lives in S3 with native locking (`use_lockfile`).
 - Changes go through a PR: fmt, validate, tflint, trivy and `plan` on the PR, then `apply` on merge behind an environment approval.
+- Every plan passes a policy check (`policy/`, conftest): no IAM role may trust the GitHub OIDC provider unless `sub` is pinned to exact values for this repo.
+
+## CI setup (once)
+| Kind | Name | What |
+| - | - | - |
+| variable | `AWS_PLAN_ROLE_ARN`, `AWS_APPLY_ROLE_ARN` | bootstrap outputs |
+| variable | `TF_STATE_BUCKET` | bootstrap output |
+| secret | `HCLOUD_TOKEN_RO` | Hetzner project token, **Read** only |
+| secret | `CLOUDFLARE_API_TOKEN_RO` | Cloudflare token, read-only scopes |
+| secret | `ACCESS_ALLOWED_EMAILS` | JSON list, e.g. `["me@example.com"]` |
+
+The read-write tokens are never in GitHub: the `prod` apply job reads them from SSM.

@@ -1,0 +1,9 @@
+# Accepted findings, each with its reason. Reviewed 2026-11-29.
+
+# S3 encryption with a customer-managed KMS key (state + CloudTrail buckets).
+# SSE-S3 already encrypts at rest; a CMK adds $1/month per key and mainly buys
+# key-policy separation, which matters once more than one person has admin.
+AVD-AWS-0132
+
+# CloudTrail log files encrypted with a CMK: same reason as above.
+AVD-AWS-0015

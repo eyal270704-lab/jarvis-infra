@@ -258,6 +258,22 @@ data "aws_iam_policy_document" "ci_apply_guardrails" {
     resources = ["${aws_s3_bucket.tfstate.arn}/bootstrap/*"]
   }
 
+  # The audit log bucket: CloudTrail writes, CI only reads.
+  statement {
+    sid    = "ProtectAuditLogs"
+    effect = "Deny"
+    actions = [
+      "s3:DeleteBucket*",
+      "s3:PutBucket*",
+      "s3:PutLifecycleConfiguration",
+      "s3:PutEncryptionConfiguration",
+      "s3:PutReplicationConfiguration",
+      "s3:PutObject*",
+      "s3:DeleteObject*",
+    ]
+    resources = [aws_s3_bucket.cloudtrail.arn, "${aws_s3_bucket.cloudtrail.arn}/*"]
+  }
+
   # Budgets are the cost alarm; CloudTrail is the audit trail. CI can't silence either.
   statement {
     sid    = "ProtectAlarmsAndAudit"

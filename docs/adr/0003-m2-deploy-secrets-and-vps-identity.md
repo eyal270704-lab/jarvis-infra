@@ -30,6 +30,10 @@ A systemd timer on the server (`jarvis-deploy.timer`, every 2 minutes) runs
 4. runs `docker compose up -d --build --remove-orphans` on `deploy/compose.yaml` when the
    watched paths (`deploy dashboard scripts`, not the vault), the secrets or the compose
    settings changed. A failed deploy is retried on the next change or after an hour.
+   The checkout is writable by the containers, so compose.yaml could change between the
+   check and `up`: `docker compose config` renders it once into
+   `/run/jarvis-deploy/compose.rendered.yaml` (root, 0600, absolute paths, env values
+   inlined), the check runs on what compose reads back from that file, and `up -f` uses it.
 
 Images are built on the server; no registry.
 

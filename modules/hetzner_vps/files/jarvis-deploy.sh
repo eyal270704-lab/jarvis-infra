@@ -9,7 +9,8 @@
 #   3. Refuse compose files that could escape the metadata guard or own the host.
 #      A guard against mistakes in jarvis-brain, not a wall against a hostile main
 #      (ADR 0003, accepted risks).
-#   4. docker compose up -d --build when the watched paths, the secrets or the
+#   4. Render the compose file once into a root-only file, check that, and
+#      docker compose up -d --build from it when the watched paths, the secrets or the
 #      compose settings changed since the last successful deploy. A failed
 #      deploy is retried when something changes, or after an hour.
 set -uo pipefail
@@ -22,6 +23,8 @@ WATCH_PATHS="${WATCH_PATHS:-.}"
 STATE=/var/lib/jarvis-deploy
 KEY=/run/jarvis/secrets/deploy_key
 COMPOSE_ENV=/etc/jarvis/compose.env
+RENDER_DIR=/run/jarvis-deploy
+RENDERED=$RENDER_DIR/compose.rendered.yaml # JSON, which is YAML
 APP_USER=jarvis-app
 
 log() { echo "jarvis-deploy: $*"; }
@@ -142,7 +145,14 @@ deploy() {
     log "no $COMPOSE_FILE in jarvis-brain yet; nothing to run"
     return 0
   fi
-  local -a compose=(docker compose --project-name jarvis --file "$file" --env-file "$COMPOSE_ENV")
+  # The checkout is writable by the containers (uid 10001), so compose.yaml could
+  # change between the check and `up`. So: render it once into a root-only file,
+  # check what compose makes of that file, and run `up` from that same file.
+  # The rendered file has absolute paths (build contexts, binds) and the env_file
+  # values inlined, hence 0600 in a 0700 root directory on tmpfs.
+  local -a source=(docker compose --project-name jarvis --file "$file" --env-file "$COMPOSE_ENV")
+  local -a compose=(docker compose --project-name jarvis --file "$RENDERED"
+    --project-directory "$(dirname "$file")" --env-file "$COMPOSE_ENV")
 
   local tree fp
   # shellcheck disable=SC2086 # WATCH_PATHS is a space-separated list of paths
@@ -155,9 +165,18 @@ deploy() {
     return 0 # this exact input failed less than an hour ago; logged then
   fi
 
-  local cfg bad
+  local cfg bad err
+  install -d -o root -g root -m 0700 "$RENDER_DIR"
+  install -o root -g root -m 0600 /dev/null "$RENDERED"
+  # stderr to $err, the rendered config to the file
+  if ! err=$("${source[@]}" config --format json 2>&1 >"$RENDERED"); then
+    log "compose config is invalid: $err"
+    echo "$fp" >"$STATE/failed"
+    return 1
+  fi
+  # Read back the way `up` will read it: this, not the source, is what is checked.
   if ! cfg=$("${compose[@]}" config --format json 2>&1); then
-    log "compose config is invalid: $cfg"
+    log "the rendered compose config doesn't read back: $cfg"
     echo "$fp" >"$STATE/failed"
     return 1
   fi

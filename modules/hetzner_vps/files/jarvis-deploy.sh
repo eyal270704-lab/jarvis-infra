@@ -175,8 +175,11 @@ deploy() {
     return 1
   fi
   # Read back the way `up` will read it: this, not the source, is what is checked.
-  if ! cfg=$("${compose[@]}" config --format json 2>&1); then
-    log "the rendered compose config doesn't read back: $cfg"
+  # stderr kept apart: a compose warning mixed into the JSON would make jq see
+  # nothing, and the checks below would pass an unchecked file.
+  if ! cfg=$("${compose[@]}" config --format json 2>"$RENDER_DIR/readback.err") \
+    || ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$cfg"; then
+    log "the rendered compose config doesn't read back as JSON: $(cat "$RENDER_DIR/readback.err")"
     echo "$fp" >"$STATE/failed"
     return 1
   fi

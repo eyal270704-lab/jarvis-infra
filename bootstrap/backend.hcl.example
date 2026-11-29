@@ -1,0 +1,7 @@
+# Copy to backend.hcl (git-ignored) after the first apply.
+bucket       = "jarvis-tfstate-<account-id>"
+key          = "bootstrap/terraform.tfstate"
+region       = "eu-central-1"
+profile      = "jarvis-admin"
+use_lockfile = true
+encrypt      = true

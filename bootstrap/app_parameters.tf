@@ -16,6 +16,13 @@
 # is applied by a human, so a new parameter name is a bootstrap PR plus a
 # `terraform apply` here. Layout and owners: docs/app-contract.md.
 
+# Parameters that start with a usable value instead of a placeholder.
+locals {
+  app_parameter_initial = {
+    "env/app/JARVIS_PHONE_ALERTS" = "0"
+  }
+}
+
 resource "aws_ssm_parameter" "app" {
   for_each = var.app_parameters
 
@@ -23,6 +30,6 @@ resource "aws_ssm_parameter" "app" {
   description      = each.value
   type             = "SecureString"
   tier             = "Standard"
-  value_wo         = "placeholder: set with aws ssm put-parameter --overwrite"
+  value_wo         = lookup(local.app_parameter_initial, each.key, "placeholder: set with aws ssm put-parameter --overwrite")
   value_wo_version = 1
 }

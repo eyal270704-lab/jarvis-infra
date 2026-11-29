@@ -75,9 +75,10 @@ variable "app" {
     repo         = string
     branch       = optional(string, "main")
     dir          = optional(string, "/srv/jarvis-brain")
-    compose_file = optional(string, "compose.yaml")
-    watch_paths  = optional(list(string), ["compose.yaml", "deploy", "dashboard", "scripts"])
+    compose_file = optional(string, "deploy/compose.yaml")
+    watch_paths  = optional(list(string), ["deploy", "dashboard", "scripts"])
     uid          = optional(number, 10001)
+    gid          = optional(number, 10001)
   })
 }
 

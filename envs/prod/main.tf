@@ -59,7 +59,8 @@ module "vps" {
   }
   client_key_pem = module.identity.client_key_pem
   app = {
-    repo = var.app_repo
+    repo         = var.app_repo
+    compose_file = "deploy/compose.yaml" # paths in it resolve from deploy/ (docs/app-contract.md)
   }
   labels = local.labels
 }

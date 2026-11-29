@@ -10,6 +10,8 @@ Layout under SSM_PREFIX (the contract with jarvis-brain, docs/app-contract.md):
   host/client_cert      -> /etc/jarvis/pki/client.crt, once it matches our key (renewals)
   host/deploy_key       -> /run/jarvis/secrets/deploy_key (0400 jarvis-app)
   env/<group>/<NAME>    -> /run/jarvis/env/<group>.env (0600 root), NAME='value'
+Plus /etc/jarvis/github_known_hosts copied to /run/jarvis/secrets/github_known_hosts
+(0444), so compose can hand it to autosave from the one directory it may mount.
 
 A value that still starts with "placeholder" is treated as not set yet.
 On any AWS error the files already in place stay as they are and the unit
@@ -35,6 +37,7 @@ CLIENT_KEY = "/etc/jarvis/pki/client.key"
 SECRETS_DIR = "/run/jarvis/secrets"
 ENV_DIR = "/run/jarvis/env"
 FINGERPRINT = "/run/jarvis/secrets.sha256"
+KNOWN_HOSTS = "/etc/jarvis/github_known_hosts"
 
 GROUP_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
 NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -163,6 +166,8 @@ def main():
         if not deploy_key.endswith("\n"):
             deploy_key += "\n"
         write_atomic(os.path.join(SECRETS_DIR, "deploy_key"), deploy_key, 0o400, app.pw_uid, app.pw_gid)
+    with open(KNOWN_HOSTS, "rb") as f:
+        write_atomic(os.path.join(SECRETS_DIR, "github_known_hosts"), f.read(), 0o444)
 
     groups = {}
     for rel, value in params.items():

@@ -50,6 +50,7 @@ resource "hcloud_server" "this" {
     compose_file           = var.app.compose_file
     watch_paths            = join(" ", var.app.watch_paths)
     app_uid                = var.app.uid
+    app_gid                = var.app.gid
     files                  = { for f in fileset("${path.module}/files", "*") : f => file("${path.module}/files/${f}") }
   }))
 

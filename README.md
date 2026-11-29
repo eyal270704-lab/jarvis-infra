@@ -23,7 +23,7 @@ envs/prod/   the live stack, composed from modules
 docs/adr/    architecture decision records
 docs/app-contract.md   what the server gives the app (jarvis-brain) and expects back
 ```
-The app and its `compose.yaml` live in jarvis-brain; the server pulls and builds it (ADR 0003).
+The app and its `deploy/compose.yaml` live in jarvis-brain; the server pulls and builds it (ADR 0003).
 
 ## Rules
 - **No secrets in git, ever.**
@@ -61,12 +61,22 @@ The app and its `compose.yaml` live in jarvis-brain; the server pulls and builds
 The read-write tokens are never in GitHub: the `prod` apply job reads them from SSM.
 
 5. **M2, the app** (ADR 0003, before merging the M2 PR):
-   1. Apply bootstrap: it creates the `/jarvis/app/...` parameters as placeholders.
+   1. Apply bootstrap: it creates the `/jarvis/app/...` parameters as placeholders
+      (`env/app/JARVIS_PHONE_ALERTS` starts as `0`). This apply **deletes** the old names
+      `env/app/NTFY_TOKEN`, `env/app/NTFY_TOPIC`, `env/app/CLAUDE_CODE_OAUTH_TOKEN` and
+      `env/app/IG_TOKEN`: if you already set any of them, read it first with
+      `aws ssm get-parameter --with-decryption --name /jarvis/app/<old name> --query Parameter.Value --output text`
+      and put it back under its new name in step 3.
    2. `ssh-keygen -t ed25519 -N "" -C jarvis-1-deploy -f deploy_key`; add `deploy_key.pub` to
       jarvis-brain → Settings → Deploy keys, **Allow write access**; then
       `aws ssm put-parameter --overwrite --type SecureString --name /jarvis/app/host/deploy_key --value "$(cat deploy_key)"`
       and delete both files.
-   3. The same `put-parameter` for each `env/...` value the app needs (`docs/app-contract.md`).
+   3. The same `put-parameter` for each `env/...` value (table in `docs/app-contract.md`):
+      `env/app/JARVIS_NTFY_TOKEN`, `env/app/JARVIS_NTFY_TOPIC`, `env/app/JARVIS_ACCESS_EMAILS`
+      (e.g. `you@example.com`), `env/claude/CLAUDE_CODE_OAUTH_TOKEN`, `env/ig/IG_TOKEN`,
+      `env/ntfy/NTFY_AUTH_USERS`, `env/ntfy/NTFY_AUTH_TOKENS`, `env/ntfy/NTFY_AUTH_ACCESS`
+      (e.g. `jarvis:<topic>:rw,phone:<topic>:ro`). Leave `env/app/JARVIS_PHONE_ALERTS` at `0`
+      until cutover, then set it to `1` (no rebuild: the server picks it up within 30 minutes).
    4. Merge, but **reject** the apply the merge starts (it would rotate the tunnel under the
       old server). Run the terraform workflow by hand on main with **replace_server** and
       approve that one: a single apply rotates the tunnel, creates the identity, writes the

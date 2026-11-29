@@ -22,8 +22,8 @@ A systemd timer on the server (`jarvis-deploy.timer`, every 2 minutes) runs
 3. refuses a compose file that could undo the metadata guard or own the host (privileged,
    `network_mode: host`, `pid: host`, dangerous `cap_add`, binds of `docker.sock`, `/`,
    `/etc`, ...);
-4. runs `docker compose up -d --build --remove-orphans` when the watched paths
-   (`compose.yaml deploy dashboard scripts`, not the vault), the secrets or the compose
+4. runs `docker compose up -d --build --remove-orphans` on `deploy/compose.yaml` when the
+   watched paths (`deploy dashboard scripts`, not the vault), the secrets or the compose
    settings changed. A failed deploy is retried on the next change or after an hour.
 
 Images are built on the server; no registry.
@@ -46,7 +46,10 @@ Rejected:
 ### 3. Secrets in SSM, created by bootstrap
 SecureString, standard tier, under `/jarvis/app/` (layout in `docs/app-contract.md`):
 `host/*` is for the server itself, `env/<group>/<NAME>` becomes `NAME` in
-`/run/jarvis/env/<group>.env` for compose.
+`/run/jarvis/env/<group>.env` for compose. Groups are the unit of exposure: `env/app`
+(ntfy token and topic, Access emails, phone-alerts switch) goes to the dashboard and the
+loops; the Claude token (`env/claude`) and the Instagram token (`env/ig`) have their own
+files, so the internet-facing dashboard never holds them.
 
 - **Created in bootstrap, not envs/prod.** The aws provider refreshes `aws_ssm_parameter`
   with `GetParameter WithDecryption` on every plan, and the PR plan role is denied
@@ -147,7 +150,7 @@ on `user_data` stays, so no plan rebuilds it by surprise.
 2. Create an SSH key and add it to jarvis-brain as a deploy key **with write access**,
    then put the private key in SSM: `aws ssm put-parameter --overwrite --type SecureString
    --name /jarvis/app/host/deploy_key --value "$(cat <key>)"`, and delete the local copy.
-3. Put the app's values (`env/...`) the same way.
+3. Put the app's values (`env/...`, names in `docs/app-contract.md`) the same way.
 Nothing to do for the CA, the server key or the tunnel token.
 
 ## Accepted risks
@@ -170,8 +173,8 @@ Nothing to do for the CA, the server key or the tunnel token.
 | Item | Monthly |
 | - | - |
 | IAM Roles Anywhere (no ACM PCA) | $0 |
-| SSM Parameter Store, standard tier, standard throughput (9 parameters) | $0 |
-| KMS `aws/ssm`: about 1,500 reads x 9 parameters ≈ 13k decrypts, inside the 20k free requests | $0 |
+| SSM Parameter Store, standard tier, standard throughput (12 parameters) | $0 |
+| KMS `aws/ssm`: about 1,500 reads x 12 parameters ≈ 18k decrypts, inside the 20k free requests | $0 |
 | CloudTrail: the extra management events, a few MB in S3 | < $0.01 |
 | Server: unchanged CX23 + IPv4 (2 GB swap file for image builds instead of a bigger size) | $7.09 |
 | **Total** | **$7.09** |

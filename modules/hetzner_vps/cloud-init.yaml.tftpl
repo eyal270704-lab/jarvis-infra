@@ -84,7 +84,7 @@ write_files:
     permissions: "0644"
     content: |
       APP_UID=${app_uid}
-      APP_GID=${app_uid}
+      APP_GID=${app_gid}
       APP_DIR=${app_dir}
       ENV_DIR=/run/jarvis/env
       SECRETS_DIR=/run/jarvis/secrets
@@ -153,7 +153,8 @@ runcmd:
   # 4. The Roles Anywhere signing helper, pinned by checksum.
   - curl -fsSL -o /tmp/aws_signing_helper https://rolesanywhere.amazonaws.com/releases/${signing_helper_version}/X86_64/Linux/aws_signing_helper && echo "${signing_helper_sha256}  /tmp/aws_signing_helper" | sha256sum -c - && install -m 0755 /tmp/aws_signing_helper /usr/local/bin/aws_signing_helper; rm -f /tmp/aws_signing_helper
   # 5. The app user (owns the checkout; containers run as it) and swap for image builds.
-  - useradd --system --uid ${app_uid} --user-group --home-dir /var/lib/jarvis-app --create-home --shell /usr/sbin/nologin jarvis-app
+  - groupadd --system --gid ${app_gid} jarvis-app
+  - useradd --system --uid ${app_uid} --gid ${app_gid} --home-dir /var/lib/jarvis-app --create-home --shell /usr/sbin/nologin jarvis-app
   - fallocate -l 2G /swapfile && chmod 0600 /swapfile && mkswap /swapfile && swapon /swapfile && echo "/swapfile none swap sw 0 0" >> /etc/fstab
   # 6. Docker from Ubuntu's archive (security updates via unattended-upgrades).
   #    The guard is RequiredBy docker.service: no guard, no Docker.

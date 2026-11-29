@@ -109,6 +109,10 @@ principal_account(p) := parts[4] if {
 	parts := split(p, ":")
 }
 
+# A rule of its own, so `not own_principal(p)` is true when principal_account(p)
+# is undefined (inline, OPA hoists the call out of the negation).
+own_principal(p) if principal_account(p) in own_account_ids
+
 deny contains msg if {
 	some rc in roles
 	rc.change.after_unknown.assume_role_policy
@@ -145,7 +149,7 @@ deny contains msg if {
 	st.Effect == "Allow"
 	some p in as_array(object.get(st.Principal, "AWS", []))
 	p != "*" # reported as a wildcard above
-	not principal_account(p) in own_account_ids
+	not own_principal(p)
 	msg := sprintf("%s: trust policy allows AWS principal %s, which is not in this stack's account", [rc.address, p])
 }
 

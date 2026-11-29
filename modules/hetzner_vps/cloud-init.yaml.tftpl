@@ -1,0 +1,76 @@
+#cloud-config
+# First-boot setup. Runs once; see ignore_changes in main.tf.
+package_update: true
+package_upgrade: true
+packages:
+  - ca-certificates
+  - curl
+  - unattended-upgrades
+
+disable_root: true
+ssh_pwauth: false
+
+users:
+  - name: ${admin_user}
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ${ssh_public_key}
+
+write_files:
+  # sshd listens on loopback only: the one way in is ssh.<domain> through the
+  # tunnel, behind Cloudflare Access. The firewall already blocks port 22; this
+  # is the second lock.
+  - path: /etc/ssh/sshd_config.d/10-jarvis.conf
+    permissions: "0644"
+    content: |
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      ListenAddress 127.0.0.1
+      ListenAddress ::1
+
+  # The tunnel token goes in a root-only file, read by systemd. Not on the
+  # command line (`cloudflared service install <token>` would put it in a 0644
+  # unit file and in `ps` output for every local user).
+  - path: /etc/cloudflared/tunnel.env
+    permissions: "0600"
+    owner: root:root
+    content: |
+      TUNNEL_TOKEN=${tunnel_token}
+
+  - path: /etc/systemd/system/cloudflared.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=cloudflared tunnel (remotely managed)
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      EnvironmentFile=/etc/cloudflared/tunnel.env
+      ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel run
+      Restart=on-failure
+      RestartSec=5s
+      DynamicUser=yes
+      NoNewPrivileges=yes
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  # Ubuntu 24.04 starts sshd through ssh.socket, which listens on 0.0.0.0:22.
+  # Switch to the plain service so ListenAddress above is what applies.
+  - systemctl disable --now ssh.socket
+  - systemctl enable ssh.service
+  - systemctl restart ssh.service
+  # cloudflared from Cloudflare's signed apt repo.
+  - mkdir -p --mode=0755 /usr/share/keyrings
+  - curl -fsSL https://pkg.cloudflare.com/cloudflare-public-v2.gpg -o /usr/share/keyrings/cloudflare-public-v2.gpg
+  - echo "deb [signed-by=/usr/share/keyrings/cloudflare-public-v2.gpg] https://pkg.cloudflare.com/cloudflared any main" > /etc/apt/sources.list.d/cloudflared.list
+  - apt-get update
+  - apt-get install -y cloudflared
+  - systemctl daemon-reload
+  - systemctl enable --now cloudflared.service

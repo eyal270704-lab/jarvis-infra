@@ -1,0 +1,2 @@
+# cp terraform.tfvars.example terraform.tfvars   (git-ignored)
+access_allowed_emails = ["you@example.com"]

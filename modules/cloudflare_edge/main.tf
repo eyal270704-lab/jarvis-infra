@@ -1,0 +1,113 @@
+# The edge: a Cloudflare Tunnel (the server dials out, nothing dials in) and
+# Cloudflare Access in front of every hostname (zero-trust login at the edge,
+# before a request ever reaches the server).
+
+locals {
+  app_host = "${var.app_subdomain}.${var.domain}"
+  ssh_host = "${var.ssh_subdomain}.${var.domain}"
+}
+
+# config_src = "cloudflare": the ingress rules live in Cloudflare (below), not in
+# a file on the server, so Terraform owns them.
+#
+# The tunnel secret is generated here and the connector token is built locally
+# (base64 of {"a": account, "t": tunnel, "s": secret}). Reading it back through
+# the API would need Tunnel *Write*, which the read-only plan token must not have.
+resource "random_bytes" "tunnel_secret" {
+  length = 32
+}
+
+resource "cloudflare_zero_trust_tunnel_cloudflared" "this" {
+  account_id    = var.account_id
+  name          = var.tunnel_name
+  config_src    = "cloudflare"
+  tunnel_secret = random_bytes.tunnel_secret.base64
+}
+
+locals {
+  tunnel_token = base64encode(jsonencode({
+    a = var.account_id
+    t = cloudflare_zero_trust_tunnel_cloudflared.this.id
+    s = random_bytes.tunnel_secret.base64
+  }))
+}
+
+resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
+  account_id = var.account_id
+  tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.this.id
+
+  config = {
+    ingress = [
+      { hostname = local.app_host, service = var.app_service },
+      { hostname = local.ssh_host, service = "ssh://localhost:22" },
+      { service = "http_status:404" }, # anything else: refuse
+    ]
+  }
+}
+
+# ------------------------------------------------------------------ Access
+
+# One-time PIN: Access emails a code to the address. No OAuth client or IdP
+# secret to manage. Google login can replace it later without touching the apps.
+resource "cloudflare_zero_trust_access_identity_provider" "otp" {
+  account_id = var.account_id
+  name       = "One-time PIN"
+  type       = "onetimepin"
+  config     = {}
+}
+
+resource "cloudflare_zero_trust_access_policy" "owner" {
+  account_id = var.account_id
+  name       = "owner only"
+  decision   = "allow"
+  include    = [for e in var.allowed_emails : { email = { email = e } }]
+}
+
+resource "cloudflare_zero_trust_access_application" "app" {
+  account_id                = var.account_id
+  name                      = "jarvis"
+  type                      = "self_hosted"
+  domain                    = local.app_host
+  session_duration          = var.session_duration
+  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.otp.id]
+  auto_redirect_to_identity = true
+  policies                  = [{ id = cloudflare_zero_trust_access_policy.owner.id, precedence = 1 }]
+}
+
+# Laptop side: `cloudflared access ssh --hostname ssh.<domain>` as a ProxyCommand.
+resource "cloudflare_zero_trust_access_application" "ssh" {
+  account_id                = var.account_id
+  name                      = "jarvis-ssh"
+  type                      = "self_hosted"
+  domain                    = local.ssh_host
+  session_duration          = var.session_duration
+  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.otp.id]
+  auto_redirect_to_identity = true
+  policies                  = [{ id = cloudflare_zero_trust_access_policy.owner.id, precedence = 1 }]
+}
+
+# -------------------------------------------------------------------- DNS
+
+# DNS last: a hostname resolves only after its Access app exists, so there is
+# no window in which the tunnel serves it without a login in front.
+resource "cloudflare_dns_record" "app" {
+  zone_id    = var.zone_id
+  name       = local.app_host
+  type       = "CNAME"
+  content    = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  proxied    = true
+  ttl        = 1 # 1 = automatic (required for proxied records)
+  comment    = "jarvis tunnel (terraform)"
+  depends_on = [cloudflare_zero_trust_access_application.app]
+}
+
+resource "cloudflare_dns_record" "ssh" {
+  zone_id    = var.zone_id
+  name       = local.ssh_host
+  type       = "CNAME"
+  content    = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  proxied    = true
+  ttl        = 1
+  comment    = "jarvis tunnel ssh (terraform)"
+  depends_on = [cloudflare_zero_trust_access_application.ssh]
+}

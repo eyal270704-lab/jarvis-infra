@@ -36,3 +36,24 @@ docs/adr/    architecture decision records
   - The VPS uses IAM Roles Anywhere.
 - State lives in S3 with native locking (`use_lockfile`).
 - Changes go through a PR: fmt, validate, tflint, trivy and `plan` on the PR, then `apply` on merge behind an environment approval.
+- Every plan passes a policy check (`policy/`, conftest): no IAM role may trust the GitHub OIDC provider unless `sub` is pinned to exact values for this repo.
+
+## Setup (once, before the first plan)
+1. **Cloudflare Zero Trust:** open Zero Trust in the dashboard once, pick a team name and
+   the Free plan. Access apps and the One-time PIN login can't be created until the
+   organization exists.
+2. **Tokens.** Read-only ones go to GitHub (plan); read-write ones go to SSM (apply).
+
+   | Token | Where | Scopes |
+   | - | - | - |
+   | Hetzner RO | GitHub secret `HCLOUD_TOKEN_RO` | project token, **Read** |
+   | Hetzner RW | SSM `/jarvis/hetzner/api_token` | project token, **Read & Write** |
+   | Cloudflare RO | GitHub secret `CLOUDFLARE_API_TOKEN_RO` | Account: Cloudflare Tunnel **Read**; Access: Apps and Policies **Read**; Access: Organizations, Identity Providers, and Groups **Read**. Zone (this zone): Zone **Read**, DNS **Read** |
+   | Cloudflare RW | SSM `/jarvis/cloudflare/api_token` | the same, with **Edit** instead of Read (Zone stays Read) |
+
+3. **GitHub:** secret `ACCESS_ALLOWED_EMAILS` (a JSON list, e.g. `["me@example.com"]`); variables
+   `AWS_PLAN_ROLE_ARN`, `AWS_APPLY_ROLE_ARN` and `TF_STATE_BUCKET` (bootstrap outputs).
+4. **bootstrap** is applied by hand (`aws sso login`, then plan and apply in `bootstrap/`).
+   CI never applies it.
+
+The read-write tokens are never in GitHub: the `prod` apply job reads them from SSM.

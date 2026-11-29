@@ -6,6 +6,7 @@ These resources are created once. Every other stack depends on them:
   - `jarvis-infra-ci-plan`: read-only, used for plans on PRs
   - `jarvis-infra-ci-apply`: only for jobs in the `prod` environment, which needs a manual approval
 - three monthly cost budgets ($3, $6, $10) that email at 80% of the forecast and at 100% of actual spend
+- a multi-region CloudTrail trail (log file validation on) into its own private bucket, kept one year. It lives here so CI can't change or silence it.
 
 ## Chicken and egg
 The state bucket can't hold its own state until it exists. So the first apply uses local state, and then the state moves into the bucket.

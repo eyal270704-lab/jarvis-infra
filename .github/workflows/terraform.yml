@@ -1,0 +1,193 @@
+name: terraform
+
+# PR:   checks (no cloud creds) -> plan with the read-only role + read-only tokens
+# main: checks -> apply in the "prod" environment (owner approval), which
+#       re-plans, re-runs the policy check on that exact plan, then applies it.
+on:
+  pull_request:
+    paths: &paths
+      - "envs/**"
+      - "modules/**"
+      - "bootstrap/**"
+      - "policy/**"
+      - ".github/workflows/terraform.yml"
+      - ".tflint.hcl"
+      - ".trivyignore"
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  TF_VERSION: "1.16.5"
+  TFLINT_VERSION: "v0.66.0"
+  TRIVY_VERSION: "v0.76.2"
+  CONFTEST_VERSION: "0.71.1"
+  AWS_REGION: eu-central-1
+  STACK_DIR: envs/prod
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: fmt
+        run: terraform fmt -check -recursive -diff
+      - name: validate
+        run: |
+          for d in bootstrap envs/prod; do
+            terraform -chdir="$d" init -backend=false -input=false >/dev/null
+            terraform -chdir="$d" validate
+          done
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+      - name: tflint
+        run: |
+          tflint --init
+          tflint --recursive --format compact
+      - name: trivy (IaC misconfig)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          version: ${{ env.TRIVY_VERSION }}
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          trivyignores: .trivyignore
+      - name: install conftest (checksum-verified)
+        run: |
+          f="conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz"
+          base="https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}"
+          curl -fsSLO "$base/$f" && curl -fsSLO "$base/checksums.txt"
+          grep " $f\$" checksums.txt | sha256sum -c -
+          tar -xzf "$f" conftest && sudo mv conftest /usr/local/bin/
+      - name: policy unit tests
+        run: conftest verify --policy policy
+
+  plan:
+    if: github.event_name == 'pull_request'
+    needs: checks
+    runs-on: ubuntu-latest
+    # One plan per PR; a new push supersedes the old one. State access is
+    # serialized by the S3 lockfile (-lock-timeout), not by this group.
+    concurrency:
+      group: plan-${{ github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      id-token: write # OIDC -> jarvis-infra-ci-plan (sub: repo:...:pull_request)
+    env:
+      HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN_RO }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_RO }}
+      TF_VAR_access_allowed_emails: ${{ secrets.ACCESS_ALLOWED_EMAILS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: install conftest (checksum-verified)
+        run: |
+          f="conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz"
+          base="https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}"
+          curl -fsSLO "$base/$f" && curl -fsSLO "$base/checksums.txt"
+          grep " $f\$" checksums.txt | sha256sum -c -
+          tar -xzf "$f" conftest && sudo mv conftest /usr/local/bin/
+      - name: init
+        run: >
+          terraform -chdir="$STACK_DIR" init -input=false
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="key=prod/terraform.tfstate"
+          -backend-config="region=${AWS_REGION}"
+          -backend-config="use_lockfile=true"
+          -backend-config="encrypt=true"
+      - name: plan
+        run: terraform -chdir="$STACK_DIR" plan -input=false -lock-timeout=5m -out=tfplan
+      - name: policy check on the plan
+        run: |
+          terraform -chdir="$STACK_DIR" show -json tfplan > plan.json
+          conftest test --policy policy plan.json
+      - name: plan summary
+        run: |
+          {
+            echo '```'
+            terraform -chdir="$STACK_DIR" show -no-color tfplan | tail -n 200
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: prod # required reviewer: the owner; OIDC sub becomes repo:...:environment:prod
+    # Own group, so PR runs can never cancel or wait behind an apply. A newer
+    # pending apply replaces an older pending one; it plans from newer main.
+    concurrency:
+      group: terraform-apply
+      cancel-in-progress: false # never kill an apply halfway
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_VAR_access_allowed_emails: ${{ secrets.ACCESS_ALLOWED_EMAILS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: read-write provider tokens from SSM (masked)
+        run: |
+          for pair in HCLOUD_TOKEN=/jarvis/hetzner/api_token CLOUDFLARE_API_TOKEN=/jarvis/cloudflare/api_token; do
+            name="${pair%%=*}"; param="${pair#*=}"
+            value="$(aws ssm get-parameter --with-decryption --name "$param" --query Parameter.Value --output text)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - name: install conftest (checksum-verified)
+        run: |
+          f="conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz"
+          base="https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}"
+          curl -fsSLO "$base/$f" && curl -fsSLO "$base/checksums.txt"
+          grep " $f\$" checksums.txt | sha256sum -c -
+          tar -xzf "$f" conftest && sudo mv conftest /usr/local/bin/
+      - name: init
+        run: >
+          terraform -chdir="$STACK_DIR" init -input=false
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="key=prod/terraform.tfstate"
+          -backend-config="region=${AWS_REGION}"
+          -backend-config="use_lockfile=true"
+          -backend-config="encrypt=true"
+      - name: plan
+        run: terraform -chdir="$STACK_DIR" plan -input=false -lock-timeout=5m -out=tfplan
+      - name: policy check on the exact plan being applied
+        run: |
+          terraform -chdir="$STACK_DIR" show -json tfplan > plan.json
+          conftest test --policy policy plan.json
+      - name: apply
+        run: terraform -chdir="$STACK_DIR" apply -input=false -lock-timeout=5m tfplan

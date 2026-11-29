@@ -27,13 +27,13 @@ data "aws_iam_policy_document" "plan_trust" {
       variable = "token.actions.githubusercontent.com:aud"
       values   = ["sts.amazonaws.com"]
     }
-    # Not "repo:X:*": that would admit any branch push and any environment.
+    # Not "<prefix>:*": that would admit any branch push and any environment.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "repo:${var.github_repo}:pull_request",
-        "repo:${var.github_repo}:ref:refs/heads/main",
+        "${var.github_sub_prefix}:pull_request",
+        "${var.github_sub_prefix}:ref:refs/heads/main",
       ]
     }
   }
@@ -54,7 +54,7 @@ data "aws_iam_policy_document" "apply_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:environment:prod"]
+      values   = ["${var.github_sub_prefix}:environment:prod"]
     }
   }
 }
@@ -256,6 +256,22 @@ data "aws_iam_policy_document" "ci_apply_guardrails" {
     effect    = "Deny"
     actions   = ["s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion"]
     resources = ["${aws_s3_bucket.tfstate.arn}/bootstrap/*"]
+  }
+
+  # The audit log bucket: CloudTrail writes, CI only reads.
+  statement {
+    sid    = "ProtectAuditLogs"
+    effect = "Deny"
+    actions = [
+      "s3:DeleteBucket*",
+      "s3:PutBucket*",
+      "s3:PutLifecycleConfiguration",
+      "s3:PutEncryptionConfiguration",
+      "s3:PutReplicationConfiguration",
+      "s3:PutObject*",
+      "s3:DeleteObject*",
+    ]
+    resources = [aws_s3_bucket.cloudtrail.arn, "${aws_s3_bucket.cloudtrail.arn}/*"]
   }
 
   # Budgets are the cost alarm; CloudTrail is the audit trail. CI can't silence either.

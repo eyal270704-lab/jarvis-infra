@@ -48,6 +48,11 @@ Rejected:
 - `jarvis.<domain>` → `http://127.0.0.1:7777` (dashboard), behind Access as before.
 - `ntfy.<domain>` → `http://127.0.0.1:2586`, **not** behind Access: the ntfy iPhone app
   can't do an Access login. ntfy's own auth protects it (deny-all by default, tokens).
+- **Precondition for any Access Bypass or service-token path** (say, for the phone's Done and
+  +1h buttons): the dashboard must first verify the `Cf-Access-Jwt-Assertion` JWT (signature
+  against the team's certs, `aud`, expiry) instead of trusting the
+  `Cf-Access-Authenticated-User-Email` header, which any container on the compose network can
+  forge. Until it does, every dashboard path stays behind Access with no bypass.
 - Docker's default bind address is `127.0.0.1` (`daemon.json` `"ip"`), so a published
   port is reachable only by cloudflared on the host, even if a compose file forgets the
   address. The Hetzner firewall still has zero inbound rules.
@@ -168,6 +173,10 @@ Nothing to do for the CA, the server key or the tunnel token.
 ## Accepted risks
 - **The CA key and the server key are in envs/prod state**, which ci-plan (any PR on this
   repo) can read. Bounded by the source-IP deny: their credentials work only from the server.
+- **The tunnel secret and the CA key live in state, readable by PR plans.** Whoever can open
+  a PR whose plan runs can read the tunnel secret (`random_bytes`, and the token derived from
+  it) and run a connector for the tunnel. Bounded by Access on `jarvis.<domain>` and ntfy's
+  own auth, not by the IP deny; rotate with `tunnel_secret_generation`.
 - **Trust uses `trust-anchor/*`:** a second trust anchor in this account whose CA issues
   `jarvis-1` with issuer CN `jarvis-rolesanywhere-ca` could assume the role. Creating a trust
   anchor takes ci-apply (an approved apply of reviewed code) or an admin; the IP deny still holds.

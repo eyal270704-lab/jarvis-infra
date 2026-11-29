@@ -82,6 +82,10 @@ Publish on loopback; cloudflared on the host is the only client.
 
 Docker's default bind address on this server is 127.0.0.1, so `"7777:7777"` also stays local.
 
+No Access Bypass or service-token path to the dashboard until it verifies the
+`Cf-Access-Jwt-Assertion` JWT itself (ADR 0003, Edge): the email header alone is forgeable
+from inside the compose network.
+
 ## ntfy
 Public hostname, so its own auth is the only lock:
 `NTFY_AUTH_DEFAULT_ACCESS=deny-all`, `NTFY_BEHIND_PROXY=true`,

@@ -29,11 +29,11 @@ github_trust(op, subs) := {"Version": "2012-10-17", "Statement": [{
 }]}
 
 test_pinned_environment_passes if {
-	count(deny) == 0 with input as role(github_trust("StringEquals", "repo:eyal270704-lab/jarvis-infra:environment:prod"))
+	count(deny) == 0 with input as role(github_trust("StringEquals", "repo:eyal270704-lab@233341997/jarvis-infra@1475795913:environment:prod"))
 }
 
 test_pinned_list_passes if {
-	subs := ["repo:eyal270704-lab/jarvis-infra:pull_request", "repo:eyal270704-lab/jarvis-infra:ref:refs/heads/main"]
+	subs := ["repo:eyal270704-lab@233341997/jarvis-infra@1475795913:pull_request", "repo:eyal270704-lab@233341997/jarvis-infra@1475795913:ref:refs/heads/main"]
 	count(deny) == 0 with input as role(github_trust("StringEquals", subs))
 }
 
@@ -42,16 +42,16 @@ test_other_repo_fails if {
 }
 
 test_wildcard_sub_fails if {
-	count(deny) == 1 with input as role(github_trust("StringLike", "repo:eyal270704-lab/jarvis-infra:*"))
+	count(deny) == 1 with input as role(github_trust("StringLike", "repo:eyal270704-lab@233341997/jarvis-infra@1475795913:*"))
 }
 
 test_prefix_trick_fails if {
-	# "repo:eyal270704-lab/jarvis-infra-evil:..." must not match the prefix
-	count(deny) == 1 with input as role(github_trust("StringEquals", "repo:eyal270704-lab/jarvis-infra-evil:ref:refs/heads/main"))
+	# a longer repo id that starts with ours must not match the prefix
+	count(deny) == 1 with input as role(github_trust("StringEquals", "repo:eyal270704-lab@233341997/jarvis-infra@14757959130:ref:refs/heads/main"))
 }
 
 test_one_bad_value_in_list_fails if {
-	subs := ["repo:eyal270704-lab/jarvis-infra:pull_request", "repo:attacker/repo:pull_request"]
+	subs := ["repo:eyal270704-lab@233341997/jarvis-infra@1475795913:pull_request", "repo:attacker/repo:pull_request"]
 	count(deny) == 1 with input as role(github_trust("StringEquals", subs))
 }
 
@@ -68,7 +68,7 @@ test_missing_aud_fails if {
 	trust := {"Statement": {
 		"Effect": "Allow",
 		"Principal": {"Federated": [provider_arn]},
-		"Condition": {"StringEquals": {"token.actions.githubusercontent.com:sub": "repo:eyal270704-lab/jarvis-infra:environment:prod"}},
+		"Condition": {"StringEquals": {"token.actions.githubusercontent.com:sub": "repo:eyal270704-lab@233341997/jarvis-infra@1475795913:environment:prod"}},
 	}}
 	count(deny) == 1 with input as role(trust)
 }
@@ -116,4 +116,9 @@ test_deleted_role_ignored if {
 		"change": {"actions": ["delete"], "after": null, "after_unknown": {}},
 	}]}
 	count(deny) == 0 with input as inp
+}
+
+test_mutable_name_form_fails if {
+	# The old names-only form would match a re-created repo of the same name.
+	count(deny) == 1 with input as role(github_trust("StringEquals", "repo:eyal270704-lab/jarvis-infra:environment:prod"))
 }

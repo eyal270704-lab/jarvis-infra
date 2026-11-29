@@ -25,7 +25,8 @@
    silence the trail that records CI's own actions.
 7. **Policy check (conftest) on every plan**, including the exact plan the apply job
    applies: any IAM role that trusts the GitHub OIDC provider must pin `aud` and pin `sub`
-   to exact `repo:eyal270704-lab/jarvis-infra:` values. It fails closed on unknown trust
+   to exact `repo:eyal270704-lab@233341997/jarvis-infra@1475795913:` values (GitHub's
+   immutable subject format, which this repo's tokens carry; the names-only form is rejected). It fails closed on unknown trust
    policies and on roles without the workload boundary.
 
 ## Accepted risks

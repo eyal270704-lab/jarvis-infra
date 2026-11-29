@@ -16,7 +16,8 @@ sub_key := "token.actions.githubusercontent.com:sub"
 
 aud_key := "token.actions.githubusercontent.com:aud"
 
-allowed_sub_prefix := "repo:eyal270704-lab/jarvis-infra:"
+# Immutable subject format (owner@id/repo@id), the format this repo's tokens carry.
+allowed_sub_prefix := "repo:eyal270704-lab@233341997/jarvis-infra@1475795913:"
 
 boundary_suffix := ":policy/jarvis-infra-ci-workload-boundary"
 

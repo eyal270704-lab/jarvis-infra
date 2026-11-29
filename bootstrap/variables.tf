@@ -10,10 +10,10 @@ variable "aws_profile" {
   default     = null
 }
 
-variable "github_repo" {
-  description = "owner/name of this repo; the only repo allowed to assume the CI roles."
+variable "github_sub_prefix" {
+  description = "OIDC sub prefix of the only repo allowed to assume the CI roles. This repo uses GitHub's immutable subject format, owner@owner_id/repo@repo_id: if the repo is ever deleted and someone re-creates the same name, the new repo gets a new id and can't match. Check: gh api repos/<owner>/<repo>/actions/oidc/customization/sub"
   type        = string
-  default     = "eyal270704-lab/jarvis-infra"
+  default     = "repo:eyal270704-lab@233341997/jarvis-infra@1475795913"
 }
 
 variable "budget_email" {

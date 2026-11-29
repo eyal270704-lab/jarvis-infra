@@ -4,7 +4,7 @@ output "tunnel_id" {
 
 output "tunnel_token" {
   description = "Connector credential for cloudflared on the server."
-  value       = data.cloudflare_zero_trust_tunnel_cloudflared_token.this.token
+  value       = local.tunnel_token
   sensitive   = true
 }
 

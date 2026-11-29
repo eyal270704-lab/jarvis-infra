@@ -8,17 +8,28 @@ locals {
 }
 
 # config_src = "cloudflare": the ingress rules live in Cloudflare (below), not in
-# a file on the server, so Terraform owns them. No tunnel_secret is passed:
-# Cloudflare generates it, and the connector token is read back below.
-resource "cloudflare_zero_trust_tunnel_cloudflared" "this" {
-  account_id = var.account_id
-  name       = var.tunnel_name
-  config_src = "cloudflare"
+# a file on the server, so Terraform owns them.
+#
+# The tunnel secret is generated here and the connector token is built locally
+# (base64 of {"a": account, "t": tunnel, "s": secret}). Reading it back through
+# the API would need Tunnel *Write*, which the read-only plan token must not have.
+resource "random_bytes" "tunnel_secret" {
+  length = 32
 }
 
-data "cloudflare_zero_trust_tunnel_cloudflared_token" "this" {
-  account_id = var.account_id
-  tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.this.id
+resource "cloudflare_zero_trust_tunnel_cloudflared" "this" {
+  account_id    = var.account_id
+  name          = var.tunnel_name
+  config_src    = "cloudflare"
+  tunnel_secret = random_bytes.tunnel_secret.base64
+}
+
+locals {
+  tunnel_token = base64encode(jsonencode({
+    a = var.account_id
+    t = cloudflare_zero_trust_tunnel_cloudflared.this.id
+    s = random_bytes.tunnel_secret.base64
+  }))
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {

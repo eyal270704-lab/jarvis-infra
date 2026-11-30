@@ -62,6 +62,8 @@ data "aws_iam_policy_document" "apply_trust" {
 # ---------------------------------------------------------------- plan role
 
 # Plan reads state and takes the lock; it can never rewrite or delete state.
+# Bootstrap's state is off limits: CI never plans bootstrap, and that state is
+# the human-only side (budget email, the app parameters' metadata).
 data "aws_iam_policy_document" "plan_state" {
   statement {
     actions   = ["s3:ListBucket"]
@@ -75,12 +77,19 @@ data "aws_iam_policy_document" "plan_state" {
     actions   = ["s3:PutObject", "s3:DeleteObject"]
     resources = ["${aws_s3_bucket.tfstate.arn}/*.tflock"]
   }
+  statement {
+    sid       = "DenyBootstrapState"
+    effect    = "Deny"
+    actions   = ["s3:GetObject*", "s3:PutObject*", "s3:DeleteObject*"]
+    resources = ["${aws_s3_bucket.tfstate.arn}/bootstrap/*"]
+  }
 }
 
 # ReadOnlyAccess can read secrets (SSM SecureString through the aws/ssm key,
 # Lambda env vars, Secrets Manager). Plan logs are public on this repo.
-# TODO(M2): stacks that manage aws_ssm_parameter need GetParameter at plan time;
-# put those parameters under a customer-managed KMS key that ci-plan can't use.
+# Consequence (M2, docs/adr/0003): no CI-planned stack manages aws_ssm_parameter,
+# whose refresh always reads WithDecryption. The parameters live here, in
+# bootstrap; envs/prod only writes values (put-parameter at apply time).
 data "aws_iam_policy_document" "plan_no_secrets" {
   statement {
     sid    = "DenySecretReads"
@@ -254,7 +263,7 @@ data "aws_iam_policy_document" "ci_apply_guardrails" {
   statement {
     sid       = "ProtectBootstrapState"
     effect    = "Deny"
-    actions   = ["s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion"]
+    actions   = ["s3:GetObject*", "s3:PutObject*", "s3:DeleteObject*"]
     resources = ["${aws_s3_bucket.tfstate.arn}/bootstrap/*"]
   }
 

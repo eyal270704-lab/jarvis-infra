@@ -1,0 +1,9 @@
+[Unit]
+Description=Check jarvis-brain for new commits
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target

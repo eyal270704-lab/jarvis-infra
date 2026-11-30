@@ -1,10 +1,19 @@
 #cloud-config
 # First-boot setup. Runs once; see ignore_changes in main.tf.
+#
+# Secrets in this file: only the Roles Anywhere client key, which is worth
+# nothing off this server's IPs (docs/adr/0003). Every other secret (tunnel
+# token, deploy key, app tokens) is fetched from SSM at runtime.
 package_update: true
 package_upgrade: true
 packages:
   - ca-certificates
   - curl
+  - git
+  - jq
+  - nftables
+  - openssl
+  - python3-boto3
   - unattended-upgrades
 
 disable_root: true
@@ -32,45 +41,124 @@ write_files:
       ListenAddress 127.0.0.1
       ListenAddress ::1
 
-  # The tunnel token goes in a root-only file, read by systemd. Not on the
-  # command line (`cloudflared service install <token>` would put it in a 0644
-  # unit file and in `ps` output for every local user).
-  - path: /etc/cloudflared/tunnel.env
+  # --- metadata guard: up before Docker, cloudflared or anything else runs
+  - path: /etc/jarvis/metadata-guard.nft
+    permissions: "0644"
+    content: |
+      ${indent(6, files["metadata-guard.nft"])}
+  - path: /etc/systemd/system/jarvis-metadata-guard.service
+    permissions: "0644"
+    content: |
+      ${indent(6, files["jarvis-metadata-guard.service"])}
+
+  # --- AWS identity: IAM Roles Anywhere
+  - path: /etc/jarvis/pki/client.key
     permissions: "0600"
     owner: root:root
     content: |
-      TUNNEL_TOKEN=${tunnel_token}
+      ${indent(6, client_key_pem)}
+  - path: /etc/jarvis/pki/client.crt
+    permissions: "0644"
+    content: |
+      ${indent(6, client_cert_pem)}
+  - path: /etc/jarvis/aws/config
+    permissions: "0644"
+    content: |
+      [default]
+      region = ${aws_region}
+      credential_process = /usr/local/bin/aws_signing_helper credential-process --certificate /etc/jarvis/pki/client.crt --private-key /etc/jarvis/pki/client.key --trust-anchor-arn ${trust_anchor_arn} --profile-arn ${profile_arn} --role-arn ${role_arn} --region ${aws_region}
 
+  # --- settings shared by jarvis-secrets and jarvis-deploy (not secret)
+  - path: /etc/jarvis/jarvis.conf
+    permissions: "0644"
+    content: |
+      AWS_REGION=${aws_region}
+      SSM_PREFIX=${ssm_prefix}
+      APP_REPO=${app_repo}
+      APP_BRANCH=${app_branch}
+      APP_DIR=${app_dir}
+      COMPOSE_FILE=${compose_file}
+      WATCH_PATHS="${watch_paths}"
+  # What the compose file may interpolate (docs/app-contract.md).
+  - path: /etc/jarvis/compose.env
+    permissions: "0644"
+    content: |
+      APP_UID=${app_uid}
+      APP_GID=${app_gid}
+      APP_DIR=${app_dir}
+      ENV_DIR=/run/jarvis/env
+      SECRETS_DIR=/run/jarvis/secrets
+  - path: /etc/jarvis/github_known_hosts
+    permissions: "0644"
+    content: |
+      ${indent(6, files["github_known_hosts"])}
+
+  # The two scripts are gzipped to stay well under Hetzner's 32 KiB user_data
+  # limit; their source is modules/hetzner_vps/files/.
+  - path: /usr/local/sbin/jarvis-secrets
+    permissions: "0755"
+    encoding: gz+b64
+    content: ${base64gzip(files["jarvis-secrets.py"])}
+  - path: /usr/local/sbin/jarvis-deploy
+    permissions: "0755"
+    encoding: gz+b64
+    content: ${base64gzip(files["jarvis-deploy.sh"])}
+  - path: /etc/systemd/system/jarvis-secrets.service
+    permissions: "0644"
+    content: |
+      ${indent(6, files["jarvis-secrets.service"])}
+  - path: /etc/systemd/system/jarvis-secrets.timer
+    permissions: "0644"
+    content: |
+      ${indent(6, files["jarvis-secrets.timer"])}
+  - path: /etc/systemd/system/jarvis-deploy.service
+    permissions: "0644"
+    content: |
+      ${indent(6, files["jarvis-deploy.service"])}
+  - path: /etc/systemd/system/jarvis-deploy.timer
+    permissions: "0644"
+    content: |
+      ${indent(6, files["jarvis-deploy.timer"])}
+
+  # --- cloudflared: the token comes from SSM (jarvis-secrets writes tunnel.env)
   - path: /etc/systemd/system/cloudflared.service
     permissions: "0644"
     content: |
-      [Unit]
-      Description=cloudflared tunnel (remotely managed)
-      After=network-online.target
-      Wants=network-online.target
+      ${indent(6, files["cloudflared.service"])}
 
-      [Service]
-      EnvironmentFile=/etc/cloudflared/tunnel.env
-      ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel run
-      Restart=on-failure
-      RestartSec=5s
-      DynamicUser=yes
-      NoNewPrivileges=yes
-
-      [Install]
-      WantedBy=multi-user.target
+  # --- Docker: published ports bind to 127.0.0.1 unless a compose file says otherwise
+  - path: /etc/docker/daemon.json
+    permissions: "0644"
+    content: |
+      ${indent(6, files["docker-daemon.json"])}
 
 runcmd:
-  # Ubuntu 24.04 starts sshd through ssh.socket, which listens on 0.0.0.0:22.
-  # Switch to the plain service so ListenAddress above is what applies.
+  # 1. The metadata guard first, before any non-root process or container exists.
+  - systemctl daemon-reload
+  - systemctl enable --now jarvis-metadata-guard.service
+  # 2. Ubuntu 24.04 starts sshd through ssh.socket, which listens on 0.0.0.0:22.
+  #    Switch to the plain service so ListenAddress above is what applies.
   - systemctl disable --now ssh.socket
   - systemctl enable ssh.service
   - systemctl restart ssh.service
-  # cloudflared from Cloudflare's signed apt repo.
+  # 3. cloudflared from Cloudflare's signed apt repo. It starts once jarvis-secrets
+  #    has written the token.
   - mkdir -p --mode=0755 /usr/share/keyrings
   - curl -fsSL https://pkg.cloudflare.com/cloudflare-public-v2.gpg -o /usr/share/keyrings/cloudflare-public-v2.gpg
   - echo "deb [signed-by=/usr/share/keyrings/cloudflare-public-v2.gpg] https://pkg.cloudflare.com/cloudflared any main" > /etc/apt/sources.list.d/cloudflared.list
   - apt-get update
   - apt-get install -y cloudflared
-  - systemctl daemon-reload
-  - systemctl enable --now cloudflared.service
+  - install -d -m 0755 /etc/cloudflared
+  - systemctl enable cloudflared.service
+  # 4. The Roles Anywhere signing helper, pinned by checksum.
+  - curl -fsSL -o /tmp/aws_signing_helper https://rolesanywhere.amazonaws.com/releases/${signing_helper_version}/X86_64/Linux/aws_signing_helper && echo "${signing_helper_sha256}  /tmp/aws_signing_helper" | sha256sum -c - && install -m 0755 /tmp/aws_signing_helper /usr/local/bin/aws_signing_helper; rm -f /tmp/aws_signing_helper
+  # 5. The app user (owns the checkout; containers run as it) and swap for image builds.
+  - groupadd --system --gid ${app_gid} jarvis-app
+  - useradd --system --uid ${app_uid} --gid ${app_gid} --home-dir /var/lib/jarvis-app --create-home --shell /usr/sbin/nologin jarvis-app
+  - fallocate -l 2G /swapfile && chmod 0600 /swapfile && mkswap /swapfile && swapon /swapfile && echo "/swapfile none swap sw 0 0" >> /etc/fstab
+  # 6. Docker from Ubuntu's archive (security updates via unattended-upgrades).
+  #    The guard is RequiredBy docker.service: no guard, no Docker.
+  - apt-get install -y docker.io docker-compose-v2 docker-buildx
+  # 7. Secrets now, then the deploy loop.
+  - systemctl enable --now jarvis-secrets.timer jarvis-deploy.timer
+  - systemctl start --no-block jarvis-secrets.service

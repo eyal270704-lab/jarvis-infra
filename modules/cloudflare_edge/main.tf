@@ -3,8 +3,9 @@
 # before a request ever reaches the server).
 
 locals {
-  app_host = "${var.app_subdomain}.${var.domain}"
-  ssh_host = "${var.ssh_subdomain}.${var.domain}"
+  app_host  = "${var.app_subdomain}.${var.domain}"
+  ssh_host  = "${var.ssh_subdomain}.${var.domain}"
+  ntfy_host = "${var.ntfy_subdomain}.${var.domain}"
 }
 
 # config_src = "cloudflare": the ingress rules live in Cloudflare (below), not in
@@ -13,8 +14,15 @@ locals {
 # The tunnel secret is generated here and the connector token is built locally
 # (base64 of {"a": account, "t": tunnel, "s": secret}). Reading it back through
 # the API would need Tunnel *Write*, which the read-only plan token must not have.
+#
+# Rotation: bump var.tunnel_secret_generation. The secret is updated in place on
+# the same tunnel (same id, same DNS); the new token reaches the server through
+# SSM, where the server's agent picks it up and restarts cloudflared.
 resource "random_bytes" "tunnel_secret" {
   length = 32
+  keepers = {
+    generation = var.tunnel_secret_generation
+  }
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared" "this" {
@@ -39,6 +47,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
   config = {
     ingress = [
       { hostname = local.app_host, service = var.app_service },
+      { hostname = local.ntfy_host, service = var.ntfy_service },
       { hostname = local.ssh_host, service = "ssh://localhost:22" },
       { service = "http_status:404" }, # anything else: refuse
     ]
@@ -110,4 +119,18 @@ resource "cloudflare_dns_record" "ssh" {
   ttl        = 1
   comment    = "jarvis tunnel ssh (terraform)"
   depends_on = [cloudflare_zero_trust_access_application.ssh]
+}
+
+# ntfy is the one hostname with no Access app in front, on purpose: the ntfy
+# iPhone app can't do an Access login. ntfy enforces its own token auth
+# (deny-all by default, see docs/app-contract.md). No depends_on an Access app:
+# there is none to wait for.
+resource "cloudflare_dns_record" "ntfy" {
+  zone_id = var.zone_id
+  name    = local.ntfy_host
+  type    = "CNAME"
+  content = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  proxied = true
+  ttl     = 1
+  comment = "jarvis tunnel ntfy, no Access: ntfy token auth (terraform)"
 }

@@ -47,6 +47,7 @@ module "vps" {
 
   name           = "jarvis-1"
   server_type    = var.server_type
+  keep_disk      = true # keeps the 40 GB disk: a bigger disk can never be shrunk back to cx23
   location       = var.location
   ssh_public_key = var.ssh_public_key
   aws_region     = var.aws_region

@@ -8,6 +8,12 @@ variable "server_type" {
   type        = string
 }
 
+variable "keep_disk" {
+  description = "On a server_type change, keep the current disk size. false grows the disk and makes the change one-way (no downgrade to a smaller type)."
+  type        = bool
+  default     = true
+}
+
 variable "location" {
   description = "Hetzner location (fsn1, nbg1, hel1)."
   type        = string

@@ -18,6 +18,7 @@ resource "hcloud_firewall" "deny_inbound" {
 resource "hcloud_server" "this" {
   name         = var.name
   server_type  = var.server_type
+  keep_disk    = var.keep_disk
   image        = var.image
   location     = var.location
   ssh_keys     = [hcloud_ssh_key.admin.id] # also stops Hetzner from emailing a root password

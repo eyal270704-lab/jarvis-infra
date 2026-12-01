@@ -36,3 +36,7 @@ test_replace_allowed_on_manual_run if {
 test_other_resource_delete_passes if {
 	count(deny) == 0 with input as {"resource_changes": [{"address": "module.vps.hcloud_firewall.deny_inbound", "type": "hcloud_firewall", "change": {"actions": ["delete", "create"]}}]}
 }
+
+test_renamed_server_replace_fails if {
+	count(deny) > 0 with input as {"resource_changes": [{"address": "module.vps.hcloud_server.renamed[0]", "type": "hcloud_server", "change": {"actions": ["delete", "create"]}}]}
+}

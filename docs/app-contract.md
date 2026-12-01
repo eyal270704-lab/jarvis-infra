@@ -1,6 +1,6 @@
 # The contract between the server and jarvis-brain
 
-The one shared contract for M2 (ADR 0003). jarvis-brain's `dashboard/DEPLOY.md` links
+The one shared contract for M2 (ADR 0003) and M3 (ADR 0004). jarvis-brain's `dashboard/DEPLOY.md` links
 here instead of repeating it. A change on either side is a PR that edits this file first.
 
 ## The contract
@@ -47,6 +47,9 @@ still reading `placeholder...` counts as unset and is left out of its file.
 | `env/ntfy/NTFY_AUTH_USERS` | `${ENV_DIR}/ntfy.env` | ntfy: `user:bcrypt-hash:role`, comma-separated |
 | `env/ntfy/NTFY_AUTH_TOKENS` | `${ENV_DIR}/ntfy.env` | ntfy: `user:token:label`, comma-separated |
 | `env/ntfy/NTFY_AUTH_ACCESS` | `${ENV_DIR}/ntfy.env` | ntfy ACL: `user:topic:permission` (`rw`, `ro`, `wo`, `deny`), e.g. `jarvis:<topic>:rw,phone:<topic>:ro` |
+| `env/wa/WA_PILL_TO` | `${ENV_DIR}/wa.env` | wa-pill only: the recipient, international digits |
+| `env/wa/WA_OWNER_PHONE` | `${ENV_DIR}/wa.env` | wa-pill only: Eyal's number (pairing code, test sends) |
+| `env/wa/WA_PILL_SEND` | `${ENV_DIR}/wa.env` | wa-pill only; created as `0` (dry run), set to `1` at the M3 cutover |
 | `host/deploy_key` | `${SECRETS_DIR}/deploy_key` | git on the host; autosave through a compose `secrets:` entry |
 | `host/tunnel_token` | `/etc/cloudflared/tunnel.env` | cloudflared only |
 | `host/client_cert` | `/etc/jarvis/pki/client.crt` | Roles Anywhere renewals only |
@@ -71,6 +74,19 @@ The app refuses `ANTHROPIC_API_KEY` (it would bill the API), so there is none.
 - Images are built on the server. Base images come from Docker Hub; nothing is pushed anywhere.
 - Autosave's git: `GIT_SSH_COMMAND` with the deploy key and `UserKnownHostsFile` pointing
   at `github_known_hosts`, both from `${SECRETS_DIR}` as compose `secrets:`.
+
+## State on the server (M3)
+The server is no longer stateless. One service keeps state a rebuild loses:
+
+| Service | Volume | Holds | Lost on rebuild means |
+| - | - | - | - |
+| wa-pill | named volume `wa-auth` at `/data` | Baileys linked-device creds, the daily send markers | a WhatsApp relink (pairing code from the dashboard, ~1 min) |
+| ntfy | named volume `ntfy-data` | cache and auth db, rebuilt from `env/ntfy/` | nothing |
+
+wa-pill runs as `10001`, on its own network `wa` (egress to WhatsApp only, never `ntfy` or
+`default`), with `env_file: ${ENV_DIR}/wa.env` (`required: false`), and binds only
+`APP_DIR/.jarvis/wa` (status, requests, `send.log`), not the whole checkout. Exactly one
+container may hold the `wa-auth` creds: a second socket with the same creds kicks the first.
 
 ## Ports
 Publish on loopback; cloudflared on the host is the only client.

@@ -84,5 +84,16 @@ The read-write tokens are never in GitHub: the `prod` apply job reads them from 
 
    The CA, the server's key and the tunnel token need nothing from you.
 
-**Rebuilding the server** is always safe (stateless): the workflow with `replace_server`, or
-`terraform apply -replace=module.vps.hcloud_server.this`.
+6. **M3, WhatsApp** (ADR 0004, before merging the jarvis-brain M3 PR):
+   1. Apply bootstrap: it creates `env/wa/WA_PILL_TO`, `env/wa/WA_OWNER_PHONE` (placeholders)
+      and `env/wa/WA_PILL_SEND` (`0`).
+   2. `put-parameter` the two numbers (international digits, no `+`). Leave `WA_PILL_SEND` at `0`.
+   3. Merge the app PR. wa-pill comes up in dry run; link it from the dashboard (pairing code).
+   4. Cutover: turn the PC's "WA Pill Reminder" task off **first**, then set `WA_PILL_SEND` to `1`.
+      Rollback is the reverse order.
+
+   No server rebuild: wa-pill lives under `deploy/`, a watched path.
+
+**Rebuilding the server** is safe except for WhatsApp: the workflow with `replace_server`, or
+`terraform apply -replace=module.vps.hcloud_server.this`. The `wa-auth` volume goes with the
+old server, so relink wa-pill from the dashboard afterwards (ADR 0004). Nothing else is lost.

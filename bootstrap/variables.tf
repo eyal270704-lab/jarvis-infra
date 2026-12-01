@@ -48,6 +48,9 @@ variable "app_parameters" {
     "env/ntfy/NTFY_AUTH_USERS"           = "ntfy server users, user:bcrypt-hash:role, comma-separated."
     "env/ntfy/NTFY_AUTH_TOKENS"          = "ntfy server tokens, user:token:label, comma-separated (Jarvis's and the phone's)."
     "env/ntfy/NTFY_AUTH_ACCESS"          = "ntfy server ACL, user:topic:permission (rw|ro|wo|deny), comma-separated, e.g. jarvis:<topic>:rw,phone:<topic>:ro."
+    "env/wa/WA_PILL_TO"                  = "wa-pill recipient, phone number in international digits (no +). Personal data: only the wa-pill container sees it."
+    "env/wa/WA_OWNER_PHONE"              = "Eyal's own WhatsApp number (international digits): the pairing code is requested for it and test sends go to it."
+    "env/wa/WA_PILL_SEND"                = "1 = wa-pill sends the 21:00 message, 0 = dry run (logs would send). Created as 0; set 1 at the M3 cutover, after the PC task is off."
   }
 
   validation {

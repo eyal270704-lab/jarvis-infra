@@ -211,8 +211,7 @@ jobs:
         run: |
           terraform -chdir="$STACK_DIR" show -json tfplan > plan.json
           mkdir -p "$RUNNER_TEMP/policy-data"
-          printf '{"allow_server_replace": %s}
-' "$ALLOW_REPLACE" > "$RUNNER_TEMP/policy-data/run.json"
+          echo "{\"allow_server_replace\": $ALLOW_REPLACE}" > "$RUNNER_TEMP/policy-data/run.json"
           conftest test --policy policy --data "$RUNNER_TEMP/policy-data" plan.json
       - name: apply
         run: terraform -chdir="$STACK_DIR" apply -input=false -lock-timeout=5m tfplan

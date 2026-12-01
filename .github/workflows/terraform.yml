@@ -82,6 +82,12 @@ jobs:
           tar -xzf "$f" conftest && sudo mv conftest /usr/local/bin/
       - name: policy unit tests
         run: conftest verify --policy policy
+      - name: server-replace guard rejects the failing fixture
+        run: |
+          if conftest test --policy policy policy/fixtures/plan_replaces_server.json; then
+            echo "fixture plan that replaces the server was accepted" >&2; exit 1
+          fi
+          conftest test --policy policy --data policy/fixtures/allow_replace policy/fixtures/plan_replaces_server.json
       - name: server scripts (shellcheck, python syntax)
         run: |
           command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck
@@ -200,8 +206,12 @@ jobs:
           REPLACE: ${{ inputs.replace_server && '-replace=module.vps.hcloud_server.this' || '' }}
         run: terraform -chdir="$STACK_DIR" plan -input=false -lock-timeout=5m ${REPLACE:+"$REPLACE"} -out=tfplan
       - name: policy check on the exact plan being applied
+        env:
+          ALLOW_REPLACE: ${{ inputs.replace_server && 'true' || 'false' }}
         run: |
           terraform -chdir="$STACK_DIR" show -json tfplan > plan.json
-          conftest test --policy policy plan.json
+          mkdir -p "$RUNNER_TEMP/policy-data"
+          echo "{\"allow_server_replace\": $ALLOW_REPLACE}" > "$RUNNER_TEMP/policy-data/run.json"
+          conftest test --policy policy --data "$RUNNER_TEMP/policy-data" plan.json
       - name: apply
         run: terraform -chdir="$STACK_DIR" apply -input=false -lock-timeout=5m tfplan

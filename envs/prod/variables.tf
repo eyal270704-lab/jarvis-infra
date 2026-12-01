@@ -5,9 +5,9 @@ variable "domain" {
 }
 
 variable "server_type" {
-  description = "cx23: 2 vCPU / 4 GB / 40 GB x86, $6.49/mo. Next size up: cx33 (4 / 8 / 80, $9.99)."
+  description = "cx33: 4 vCPU / 8 GB, $9.99/mo (M4). The disk stays 40 GB (keep_disk), so cx23 ($6.49) remains a rollback."
   type        = string
-  default     = "cx23"
+  default     = "cx33"
 }
 
 variable "location" {

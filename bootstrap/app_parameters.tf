@@ -21,6 +21,7 @@ locals {
   app_parameter_initial = {
     "env/app/JARVIS_PHONE_ALERTS" = "0"
     "env/wa/WA_PILL_SEND"         = "0"
+    "env/claude-rc/JARVIS_RC"     = "0"
   }
 }
 

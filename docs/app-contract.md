@@ -1,6 +1,6 @@
 # The contract between the server and jarvis-brain
 
-The one shared contract for M2 (ADR 0003) and M3 (ADR 0004). jarvis-brain's `dashboard/DEPLOY.md` links
+The one shared contract for M2 (ADR 0003), M3 (ADR 0004) and M4 (ADR 0005). jarvis-brain's `dashboard/DEPLOY.md` links
 here instead of repeating it. A change on either side is a PR that edits this file first.
 
 ## The contract
@@ -42,7 +42,9 @@ still reading `placeholder...` counts as unset and is left out of its file.
 | `env/app/JARVIS_NTFY_TOPIC` | `${ENV_DIR}/app.env` | dashboard, loops |
 | `env/app/JARVIS_ACCESS_EMAILS` | `${ENV_DIR}/app.env` | dashboard (refuses to start without it) |
 | `env/app/JARVIS_PHONE_ALERTS` | `${ENV_DIR}/app.env` | loops; created as `0`, set to `1` at cutover |
-| `env/claude/CLAUDE_CODE_OAUTH_TOKEN` | `${ENV_DIR}/claude.env` | only services that run Claude Code (M4); never the dashboard |
+| `env/claude/CLAUDE_CODE_OAUTH_TOKEN` | `${ENV_DIR}/claude.env` | `claude-jobs` only (headless `claude -p`); **never `claude-rc`** (the server refuses to start with it in its env), never the dashboard |
+| `env/claude-rc/JARVIS_RC` | `${ENV_DIR}/claude-rc.env` | `claude-rc`, `claude-jobs`; runtime switch, created as `0` (idle), set to `1` after the one-time login |
+| `env/claude-rc/JARVIS_NTFY_TOKEN` | `${ENV_DIR}/claude-rc.env` | `claude-rc`, `claude-jobs`: a publish-only ntfy token (ACL `jarvis-claude:<topic>:wo`), not the `jarvis` one |
 | `env/ig/IG_TOKEN` | `${ENV_DIR}/ig.env` | only the Instagram job; never the dashboard |
 | `env/ntfy/NTFY_AUTH_USERS` | `${ENV_DIR}/ntfy.env` | ntfy: `user:bcrypt-hash:role`, comma-separated |
 | `env/ntfy/NTFY_AUTH_TOKENS` | `${ENV_DIR}/ntfy.env` | ntfy: `user:token:label`, comma-separated |
@@ -75,18 +77,41 @@ The app refuses `ANTHROPIC_API_KEY` (it would bill the API), so there is none.
 - Autosave's git: `GIT_SSH_COMMAND` with the deploy key and `UserKnownHostsFile` pointing
   at `github_known_hosts`, both from `${SECRETS_DIR}` as compose `secrets:`.
 
-## State on the server (M3)
-The server is no longer stateless. One service keeps state a rebuild loses:
+## State on the server (M3, M4)
+The server is no longer stateless. Two services keep state a rebuild loses:
 
 | Service | Volume | Holds | Lost on rebuild means |
 | - | - | - | - |
 | wa-pill | named volume `wa-auth` at `/data` | Baileys linked-device creds, the daily send markers | a WhatsApp relink (pairing code from the dashboard, ~1 min) |
+| claude-rc | named volume `claude-home` at `/home/jarvis` | the claude.ai login (`.credentials.json`, 0600), workspace trust | a Claude re-login over SSH (~3 min); the login refreshes itself, so it can't live in SSM |
 | ntfy | named volume `ntfy-data` | cache and auth db, rebuilt from `env/ntfy/` | nothing |
 
 wa-pill runs as `10001`, on its own network `wa` (egress to WhatsApp only, never `ntfy` or
 `default`), with `env_file: ${ENV_DIR}/wa.env` (`required: false`), and binds only
 `APP_DIR/.jarvis/wa` (status, requests, `send.log`), not the whole checkout. Exactly one
 container may hold the `wa-auth` creds: a second socket with the same creds kicks the first.
+
+## Claude on the server (M4)
+Two containers from one image (`deploy/claude/`), because Remote Control and headless jobs
+need different credentials:
+
+| Service | Runs | Auth | Env files |
+| - | - | - | - |
+| `claude-rc` | `claude remote-control --name "Jarvis"` in a restart loop | full `claude auth login`, in volume `claude-home` | `claude-rc.env` only |
+| `claude-jobs` | the CEO dispatch tick and the `bg.py` queue (`claude -p`) | the setup-token | `claude.env` + `claude-rc.env` |
+
+- Both run as `10001`, read-only root, `cap_drop: ALL`, bind `APP_DIR`, on their own
+  egress-only network **`claude`** (never `ntfy`, `wa` or `default`).
+- **No deploy key, no docker socket, no `app.env`, no `ntfy.env`, no `wa.env`, no
+  `/etc/jarvis/pki`.** `land.sh` merges locally under `.git/jarvis-git.lock`; the `autosave`
+  container pushes. Pushes to the phone go to the public ntfy URL with the publish-only
+  token in `claude-rc.env`.
+- **Runtime switch:** `JARVIS_RC=0` makes `claude-rc` idle (heartbeat only); flip to `1`,
+  then `jarvis-secrets` and `jarvis-deploy`. Rollback is the reverse, with no rebuild.
+- **Forbidden env vars** (the deploy check or the services refuse them):
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` and `CLAUDE_CODE_DISABLE_FEATURE_FLAGS` (each
+  disables Remote Control), and `ANTHROPIC_API_KEY` (the Pro plan is the only billing path).
+- `tty: true` and `stdin_open: true` are allowed (first-run prompts, `exec -it` login).
 
 ## Ports
 Publish on loopback; cloudflared on the host is the only client.

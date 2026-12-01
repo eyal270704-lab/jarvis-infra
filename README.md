@@ -94,6 +94,20 @@ The read-write tokens are never in GitHub: the `prod` apply job reads them from 
 
    No server rebuild: wa-pill lives under `deploy/`, a watched path.
 
-**Rebuilding the server** is safe except for WhatsApp: the workflow with `replace_server`, or
-`terraform apply -replace=module.vps.hcloud_server.this`. The `wa-auth` volume goes with the
-old server, so relink wa-pill from the dashboard afterwards (ADR 0004). Nothing else is lost.
+7. **M4, Remote Control** (ADR 0005, before merging the jarvis-brain M4 PR):
+   1. Apply bootstrap: it creates `env/claude-rc/JARVIS_RC` (`0`) and
+      `env/claude-rc/JARVIS_NTFY_TOKEN` (placeholder). Expect 2 adds, 0 change, 0 destroy.
+   2. Add the `jarvis-claude` user, token and a `wo` ACL entry to `env/ntfy/*`, then
+      `put-parameter` that token into `env/claude-rc/JARVIS_NTFY_TOKEN`.
+   3. Merge this PR and approve the prod apply. The plan must say **1 to change, 0 to
+      destroy**: an in-place `server_type` cx23 to cx33 with `keep_disk = true` (the disk stays
+      40 GB, so `cx23` stays a rollback). The CI guard fails any plan that deletes the
+      server. Do it outside 20:30 to 21:35 (wa-pill's window); downtime is about 2 to 5 min.
+      Check: `docker compose ps` healthy, wa-pill still `open` with no relink, `free -g` shows 8 GB.
+   4. Merge the app PR. Put `claude setup-token` into `env/claude/CLAUDE_CODE_OAUTH_TOKEN`
+      (jobs only). Then log in once over SSH (`docker compose -p jarvis exec -it claude-rc claude`,
+      `/login`, trust `/srv/jarvis-brain`) and set `JARVIS_RC` to `1`.
+
+**Rebuilding the server** loses two things, a WhatsApp relink **and a Claude login**: the workflow with `replace_server`, or
+`terraform apply -replace=module.vps.hcloud_server.this`. The `wa-auth` and `claude-home` volumes go with the
+old server, so relink wa-pill from the dashboard (ADR 0004) and log in again over SSH (ADR 0005). Nothing else is lost.

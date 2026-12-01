@@ -297,7 +297,7 @@ test_allowed_resources_pass if {
 		{"address": "b", "mode": "managed", "type": "aws_rolesanywhere_trust_anchor", "provider_name": aws, "change": {"actions": ["create"]}},
 		{"address": "c", "mode": "managed", "type": "tls_private_key", "provider_name": "registry.terraform.io/hashicorp/tls", "change": {"actions": ["create"]}},
 		{"address": "d", "mode": "managed", "type": "terraform_data", "provider_name": "terraform.io/builtin/terraform", "change": {"actions": ["create"]}},
-		{"address": "e", "mode": "managed", "type": "hcloud_server", "provider_name": "registry.terraform.io/hetznercloud/hcloud", "change": {"actions": ["delete", "create"]}},
+		{"address": "e", "mode": "managed", "type": "hcloud_server", "provider_name": "registry.terraform.io/hetznercloud/hcloud", "change": {"actions": ["update"]}},
 		{"address": "f", "mode": "managed", "type": "cloudflare_dns_record", "provider_name": "registry.terraform.io/cloudflare/cloudflare", "change": {"actions": ["update"]}},
 		{"address": "g", "mode": "managed", "type": "random_bytes", "provider_name": "registry.terraform.io/hashicorp/random", "change": {"actions": ["create"]}},
 	]}

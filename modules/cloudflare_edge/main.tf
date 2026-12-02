@@ -6,6 +6,7 @@ locals {
   app_host  = "${var.app_subdomain}.${var.domain}"
   ssh_host  = "${var.ssh_subdomain}.${var.domain}"
   ntfy_host = "${var.ntfy_subdomain}.${var.domain}"
+  site_host = "${var.site_subdomain}.${var.domain}"
 }
 
 # config_src = "cloudflare": the ingress rules live in Cloudflare (below), not in
@@ -48,6 +49,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
     ingress = [
       { hostname = local.app_host, service = var.app_service },
       { hostname = local.ntfy_host, service = var.ntfy_service },
+      { hostname = local.site_host, service = var.site_service },
       { hostname = local.ssh_host, service = "ssh://localhost:22" },
       { service = "http_status:404" }, # anything else: refuse
     ]
@@ -83,6 +85,18 @@ resource "cloudflare_zero_trust_access_application" "app" {
   policies                  = [{ id = cloudflare_zero_trust_access_policy.owner.id, precedence = 1 }]
 }
 
+# Tech Services landing page (draft): same owner-only policy as the app.
+resource "cloudflare_zero_trust_access_application" "site" {
+  account_id                = var.account_id
+  name                      = "services"
+  type                      = "self_hosted"
+  domain                    = local.site_host
+  session_duration          = var.session_duration
+  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.otp.id]
+  auto_redirect_to_identity = true
+  policies                  = [{ id = cloudflare_zero_trust_access_policy.owner.id, precedence = 1 }]
+}
+
 # Laptop side: `cloudflared access ssh --hostname ssh.<domain>` as a ProxyCommand.
 resource "cloudflare_zero_trust_access_application" "ssh" {
   account_id                = var.account_id
@@ -108,6 +122,17 @@ resource "cloudflare_dns_record" "app" {
   ttl        = 1 # 1 = automatic (required for proxied records)
   comment    = "jarvis tunnel (terraform)"
   depends_on = [cloudflare_zero_trust_access_application.app]
+}
+
+resource "cloudflare_dns_record" "site" {
+  zone_id    = var.zone_id
+  name       = local.site_host
+  type       = "CNAME"
+  content    = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  proxied    = true
+  ttl        = 1
+  comment    = "jarvis tunnel services site (terraform)"
+  depends_on = [cloudflare_zero_trust_access_application.site]
 }
 
 resource "cloudflare_dns_record" "ssh" {

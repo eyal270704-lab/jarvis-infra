@@ -48,6 +48,18 @@ variable "ntfy_service" {
   default     = "http_status:503"
 }
 
+variable "site_subdomain" {
+  description = "Tech Services landing page: <site_subdomain>.<domain>, behind Access."
+  type        = string
+  default     = "services"
+}
+
+variable "site_service" {
+  description = "Where the tunnel sends landing-page traffic on the server. Refuses until the site publishes."
+  type        = string
+  default     = "http_status:503"
+}
+
 variable "tunnel_secret_generation" {
   description = "Bump to rotate the tunnel secret (and so the connector token)."
   type        = number

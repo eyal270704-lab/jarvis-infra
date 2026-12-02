@@ -19,3 +19,7 @@ output "ssh_host" {
 output "ntfy_url" {
   value = "https://${local.ntfy_host}"
 }
+
+output "site_url" {
+  value = "https://${local.site_host}"
+}

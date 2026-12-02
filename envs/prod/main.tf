@@ -30,6 +30,7 @@ module "edge" {
   # Docker publishes these on 127.0.0.1 only (docs/app-contract.md).
   app_service  = "http://127.0.0.1:7777"
   ntfy_service = "http://127.0.0.1:2586"
+  site_service = "http://127.0.0.1:3100"
 }
 
 module "identity" {

@@ -49,3 +49,9 @@ variable "tunnel_secret_generation" {
   type        = number
   default     = 2
 }
+
+variable "pc_csr_pem" {
+  description = "The PC's Roles Anywhere certificate request (public), made on the laptop: key non-exportable in the Windows store, so the private key never reaches Terraform. Repo variable PC_CSR_PEM in CI (TF_VAR_pc_csr_pem), terraform.tfvars locally. Empty = no PC certificate is signed yet."
+  type        = string
+  default     = ""
+}

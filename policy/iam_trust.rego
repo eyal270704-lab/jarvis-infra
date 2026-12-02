@@ -185,6 +185,25 @@ cn_pinned(st) if {
 	count(all_cond_values(st, ["StringLike", "StringNotEquals", "StringNotLike", "ForAnyValue:StringLike"], x509_cn_key)) == 0
 }
 
+# The only certificates a role may trust: the server's, the PC's and the PC
+# bridge's (modules/aws_vps_identity, modules/aws_pc_identity), all issued by our
+# own CA. A new identity is a reviewed change to this list, so a trust policy
+# with a typo or a lookalike CN can't be applied by CI.
+allowed_x509_cns := {"jarvis-1", "jarvis-pc", "jarvis-pcbridge"}
+
+x509_issuer_key := "aws:PrincipalTag/x509Issuer/CN"
+
+allowed_issuer := "jarvis-rolesanywhere-ca"
+
+issuer_pinned(st) if {
+	issuers := all_cond_values(st, ["StringEquals"], x509_issuer_key)
+	count(issuers) > 0
+	every v in issuers {
+		v == allowed_issuer
+	}
+	count(all_cond_values(st, ["StringLike", "StringNotEquals", "StringNotLike", "ForAnyValue:StringLike"], x509_issuer_key)) == 0
+}
+
 anchor_pinned(st) if {
 	arns := all_cond_values(st, ["ArnEquals", "ArnLike", "StringEquals", "StringLike"], "aws:SourceArn")
 	count(arns) > 0
@@ -199,6 +218,25 @@ deny contains msg if {
 	trusts_rolesanywhere(st)
 	not cn_pinned(st)
 	msg := sprintf("%s: trusts IAM Roles Anywhere but %s is not pinned to an exact value (StringEquals, no wildcards)", [rc.address, x509_cn_key])
+}
+
+# Only when the CN is exactly pinned (the rule above reports it otherwise).
+deny contains msg if {
+	some rc in roles
+	some st in statements(rc)
+	trusts_rolesanywhere(st)
+	cn_pinned(st)
+	some cn in all_cond_values(st, ["StringEquals"], x509_cn_key)
+	not cn in allowed_x509_cns
+	msg := sprintf("%s: trusts IAM Roles Anywhere certificate CN %s, which is not one of %v (add it in policy/iam_trust.rego if it is new)", [rc.address, cn, sort(allowed_x509_cns)])
+}
+
+deny contains msg if {
+	some rc in roles
+	some st in statements(rc)
+	trusts_rolesanywhere(st)
+	not issuer_pinned(st)
+	msg := sprintf("%s: trusts IAM Roles Anywhere but %s is not pinned to %s (StringEquals)", [rc.address, x509_issuer_key, allowed_issuer])
 }
 
 deny contains msg if {

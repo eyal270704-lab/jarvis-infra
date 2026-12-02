@@ -53,6 +53,14 @@ variable "app_parameters" {
     "env/wa/WA_PILL_TO"                  = "wa-pill recipient, phone number in international digits (no +). Personal data: only the wa-pill container sees it."
     "env/wa/WA_OWNER_PHONE"              = "Eyal's own WhatsApp number (international digits): the pairing code is requested for it and test sends go to it."
     "env/wa/WA_PILL_SEND"                = "1 = wa-pill sends the 21:00 message, 0 = dry run (logs would send). Created as 0; set 1 at the M3 cutover, after the PC task is off."
+    "env/pcbridge/BRIDGE_CERT_B64"       = "pcbridge's Roles Anywhere certificate, PEM base64 on one line (public). Written by the envs/prod apply, not by hand."
+    "env/pcbridge/BRIDGE_KEY_B64"        = "pcbridge's Roles Anywhere private key, PEM base64 on one line. Written by the envs/prod apply, not by hand. Own file: only the pcbridge container sees it."
+    "env/pcbridge/BRIDGE_ANCHOR_ARN"     = "Roles Anywhere trust anchor ARN the bridge signs in against. Written by the envs/prod apply, not by hand."
+    "env/pcbridge/BRIDGE_PROFILE_ARN"    = "Roles Anywhere profile ARN of the bridge (jarvis-pcbridge). Written by the envs/prod apply, not by hand."
+    "env/pcbridge/BRIDGE_ROLE_ARN"       = "ARN of the bridge's role (jarvis-infra-pc-bridge). Written by the envs/prod apply, not by hand."
+    "env/pcbridge/PC_QUEUE_URL"          = "URL of the PC job queue (jarvis-pc-jobs). Written by the envs/prod apply, not by hand."
+    "env/pcbridge/PC_MEDIA_BUCKET"       = "Name of the media bucket (jarvis-media-<account>). Written by the envs/prod apply, not by hand."
+    "env/pcbridge/PC_BRIDGE"             = "1 = the pcbridge container sends PC jobs and serves download links, 0 = it idles. Created as 0; set 1 after the PC worker is installed (M5)."
   }
 
   validation {

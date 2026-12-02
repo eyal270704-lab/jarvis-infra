@@ -49,6 +49,20 @@ jobs:
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
+      - name: PC certificate request is for CN=jarvis-pc only
+        env:
+          PC_CSR_PEM: ${{ vars.PC_CSR_PEM }}
+        run: |
+          # Terraform can't read a request's subject and the CA signs what it is handed:
+          # a request for CN=jarvis-pcbridge would come back as a bridge certificate.
+          # Empty is fine (nothing is signed). A local apply skips this check (ADR 0006).
+          if [ -z "$PC_CSR_PEM" ]; then echo "PC_CSR_PEM is empty: nothing to check"; exit 0; fi
+          printf '%s\n' "$PC_CSR_PEM" > "$RUNNER_TEMP/pc.csr"
+          openssl req -in "$RUNNER_TEMP/pc.csr" -noout -verify
+          subject="$(openssl req -in "$RUNNER_TEMP/pc.csr" -noout -subject -nameopt RFC2253)"
+          if [ "$subject" != "subject=CN=jarvis-pc" ]; then
+            echo "PC_CSR_PEM must be a request for exactly CN=jarvis-pc (got: $subject)" >&2; exit 1
+          fi
       - name: fmt
         run: terraform fmt -check -recursive -diff
       - name: validate
@@ -88,6 +102,13 @@ jobs:
             echo "fixture plan that replaces the server was accepted" >&2; exit 1
           fi
           conftest test --policy policy --data policy/fixtures/allow_replace policy/fixtures/plan_replaces_server.json
+      - name: bucket guard rejects the public-bucket fixture, accepts the private one
+        run: |
+          if out="$(conftest test --policy policy policy/fixtures/plan_public_bucket.json 2>&1)"; then
+            echo "fixture plan with an open bucket was accepted" >&2; exit 1
+          fi
+          grep -q "public access block" <<<"$out" || { echo "$out" >&2; echo "rejected, but not by the bucket rule" >&2; exit 1; }
+          conftest test --policy policy policy/fixtures/plan_private_bucket.json
       - name: server scripts (shellcheck, python syntax)
         run: |
           command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck
@@ -110,6 +131,7 @@ jobs:
       HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN_RO }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_RO }}
       TF_VAR_access_allowed_emails: ${{ secrets.ACCESS_ALLOWED_EMAILS }}
+      TF_VAR_pc_csr_pem: ${{ vars.PC_CSR_PEM }} # public: the PC's certificate request (empty until the PC made one)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -166,6 +188,7 @@ jobs:
       id-token: write
     env:
       TF_VAR_access_allowed_emails: ${{ secrets.ACCESS_ALLOWED_EMAILS }}
+      TF_VAR_pc_csr_pem: ${{ vars.PC_CSR_PEM }} # public: the PC's certificate request (empty until the PC made one)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -178,6 +201,20 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+      - name: PC certificate request is for CN=jarvis-pc only
+        env:
+          PC_CSR_PEM: ${{ vars.PC_CSR_PEM }}
+        run: |
+          # Terraform can't read a request's subject and the CA signs what it is handed:
+          # a request for CN=jarvis-pcbridge would come back as a bridge certificate.
+          # Empty is fine (nothing is signed). A local apply skips this check (ADR 0006).
+          if [ -z "$PC_CSR_PEM" ]; then echo "PC_CSR_PEM is empty: nothing to check"; exit 0; fi
+          printf '%s\n' "$PC_CSR_PEM" > "$RUNNER_TEMP/pc.csr"
+          openssl req -in "$RUNNER_TEMP/pc.csr" -noout -verify
+          subject="$(openssl req -in "$RUNNER_TEMP/pc.csr" -noout -subject -nameopt RFC2253)"
+          if [ "$subject" != "subject=CN=jarvis-pc" ]; then
+            echo "PC_CSR_PEM must be a request for exactly CN=jarvis-pc (got: $subject)" >&2; exit 1
+          fi
       - name: read-write provider tokens from SSM (masked)
         run: |
           for pair in HCLOUD_TOKEN=/jarvis/hetzner/api_token CLOUDFLARE_API_TOKEN=/jarvis/cloudflare/api_token; do

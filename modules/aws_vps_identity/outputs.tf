@@ -20,3 +20,21 @@ output "client_key_pem" {
   value       = tls_private_key.client.private_key_pem
   sensitive   = true
 }
+
+# The CA, for identities that share this trust anchor (modules/aws_pc_identity:
+# one CA, more certificates). The key is sensitive and already lives in state.
+output "ca_cert_pem" {
+  description = "Public. The Roles Anywhere trust anchor's CA certificate."
+  value       = tls_self_signed_cert.ca.cert_pem
+}
+
+output "ca_private_key_pem" {
+  description = "Signs certificates for the other Roles Anywhere identities (PC, bridge). State only."
+  value       = tls_private_key.ca.private_key_pem
+  sensitive   = true
+}
+
+output "ca_common_name" {
+  description = "The issuer CN the roles' trust policies pin."
+  value       = local.ca_common_name
+}

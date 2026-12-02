@@ -57,8 +57,7 @@ jobs:
           # a request for CN=jarvis-pcbridge would come back as a bridge certificate.
           # Empty is fine (nothing is signed). A local apply skips this check (ADR 0006).
           if [ -z "$PC_CSR_PEM" ]; then echo "PC_CSR_PEM is empty: nothing to check"; exit 0; fi
-          printf '%s
-' "$PC_CSR_PEM" > "$RUNNER_TEMP/pc.csr"
+          printf '%s\n' "$PC_CSR_PEM" > "$RUNNER_TEMP/pc.csr"
           openssl req -in "$RUNNER_TEMP/pc.csr" -noout -verify
           subject="$(openssl req -in "$RUNNER_TEMP/pc.csr" -noout -subject -nameopt RFC2253)"
           if [ "$subject" != "subject=CN=jarvis-pc" ]; then
@@ -210,8 +209,7 @@ jobs:
           # a request for CN=jarvis-pcbridge would come back as a bridge certificate.
           # Empty is fine (nothing is signed). A local apply skips this check (ADR 0006).
           if [ -z "$PC_CSR_PEM" ]; then echo "PC_CSR_PEM is empty: nothing to check"; exit 0; fi
-          printf '%s
-' "$PC_CSR_PEM" > "$RUNNER_TEMP/pc.csr"
+          printf '%s\n' "$PC_CSR_PEM" > "$RUNNER_TEMP/pc.csr"
           openssl req -in "$RUNNER_TEMP/pc.csr" -noout -verify
           subject="$(openssl req -in "$RUNNER_TEMP/pc.csr" -noout -subject -nameopt RFC2253)"
           if [ "$subject" != "subject=CN=jarvis-pc" ]; then

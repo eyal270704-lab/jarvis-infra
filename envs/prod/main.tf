@@ -97,4 +97,95 @@ module "media" {
 
 module "pc_queue" {
   source = "../../modules/aws_queue"
+
+  sender_role_arns   = [module.pc_identity.bridge_role_arn]
+  consumer_role_arns = [module.pc_identity.pc_role_arn]
+}
+
+# One CA (module.identity), two more certificates: the PC's (signed from its CSR)
+# and the bridge's (key made here, handed to the server through SSM).
+module "pc_identity" {
+  source = "../../modules/aws_pc_identity"
+
+  region                      = var.aws_region
+  account_id                  = data.aws_caller_identity.current.account_id
+  ca_private_key_pem          = module.identity.ca_private_key_pem
+  ca_cert_pem                 = module.identity.ca_cert_pem
+  ca_common_name              = module.identity.ca_common_name
+  pc_csr_pem                  = var.pc_csr_pem
+  queue_arn                   = module.pc_queue.queue_arn
+  dlq_arn                     = module.pc_queue.dlq_arn
+  bucket_arn                  = module.media.bucket_arn
+  bridge_allowed_source_cidrs = module.vps.source_cidrs
+}
+
+# The pcbridge env group (env/pcbridge/*: one file on the server, seen only by
+# that container). Bootstrap created the names; these are written here, the same
+# way as host/tunnel_token. PC_BRIDGE (the on/off switch) is set by hand.
+
+module "pcbridge_cert_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/pcbridge/BRIDGE_CERT_B64"
+  value       = module.pc_identity.bridge_cert_b64
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "pcbridge_key_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/pcbridge/BRIDGE_KEY_B64"
+  value       = module.pc_identity.bridge_key_b64
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "pcbridge_queue_url_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/pcbridge/PC_QUEUE_URL"
+  value       = module.pc_queue.queue_url
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "pcbridge_bucket_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/pcbridge/PC_MEDIA_BUCKET"
+  value       = module.media.bucket_name
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+# What aws_signing_helper needs next to the certificate. Not secret, but the trust
+# anchor and profile ARNs carry random ids, so they can't be written down ahead
+# of the apply (docs/adr/0006 lists them with the others).
+
+module "pcbridge_anchor_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/pcbridge/BRIDGE_ANCHOR_ARN"
+  value       = module.identity.trust_anchor_arn
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "pcbridge_profile_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/pcbridge/BRIDGE_PROFILE_ARN"
+  value       = module.pc_identity.bridge_profile_arn
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "pcbridge_role_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/pcbridge/BRIDGE_ROLE_ARN"
+  value       = module.pc_identity.bridge_role_arn
+  region      = var.aws_region
+  aws_profile = var.aws_profile
 }

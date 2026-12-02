@@ -194,13 +194,17 @@ test_rolesanywhere_pinned_passes if {
 }
 
 test_rolesanywhere_without_cn_fails if {
-	trust := ra_trust({"ArnLike": {"aws:SourceArn": anchors}})
+	trust := ra_trust({
+		"ArnLike": {"aws:SourceArn": anchors},
+		"StringEquals": {"aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca"},
+	})
 	count(deny) == 1 with input as role(trust)
 }
 
 test_rolesanywhere_wildcard_cn_fails if {
 	trust := ra_trust({
 		"ArnLike": {"aws:SourceArn": anchors},
+		"StringEquals": {"aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca"},
 		"StringLike": {"aws:PrincipalTag/x509Subject/CN": "jarvis-*"},
 	})
 	count(deny) == 1 with input as role(trust)
@@ -209,23 +213,82 @@ test_rolesanywhere_wildcard_cn_fails if {
 test_rolesanywhere_loose_operator_next_to_exact_cn_fails if {
 	trust := ra_trust({
 		"ArnLike": {"aws:SourceArn": anchors},
-		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1"},
+		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1", "aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca"},
 		"StringLike": {"aws:PrincipalTag/x509Subject/CN": "*"},
 	})
 	count(deny) == 1 with input as role(trust)
 }
 
 test_rolesanywhere_without_source_arn_fails if {
-	trust := ra_trust({"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1"}})
+	trust := ra_trust({"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1", "aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca"}})
 	count(deny) == 1 with input as role(trust)
 }
 
 test_rolesanywhere_any_source_arn_fails if {
 	trust := ra_trust({
 		"ArnLike": {"aws:SourceArn": "*"},
-		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1"},
+		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1", "aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca"},
 	})
 	count(deny) == 1 with input as role(trust)
+}
+
+# One certificate CN per role, from the allowlist; the fixtures are shaped like
+# the trust policies modules/aws_pc_identity emits.
+ra_cn(cn) := ra_trust({
+	"ArnLike": {"aws:SourceArn": anchors},
+	"StringEquals": {
+		"aws:PrincipalTag/x509Subject/CN": cn,
+		"aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca",
+	},
+})
+
+test_rolesanywhere_pc_cn_passes if {
+	count(deny) == 0 with input as role(ra_cn("jarvis-pc"))
+}
+
+test_rolesanywhere_bridge_cn_passes if {
+	count(deny) == 0 with input as role(ra_cn("jarvis-pcbridge"))
+}
+
+test_rolesanywhere_wrong_cn_fails if {
+	# exact and pinned, but not one of ours (a typo, or a stranger's certificate)
+	count(deny) == 1 with input as role(ra_cn("jarvis-pcc"))
+}
+
+test_rolesanywhere_foreign_cn_fails if {
+	count(deny) == 1 with input as role(ra_cn("attacker"))
+}
+
+test_rolesanywhere_one_wrong_cn_in_list_fails if {
+	count(deny) == 1 with input as role(ra_cn(["jarvis-pc", "jarvis-pcbridgee"]))
+}
+
+test_rolesanywhere_without_issuer_fails if {
+	trust := ra_trust({
+		"ArnLike": {"aws:SourceArn": anchors},
+		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-pc"},
+	})
+	count(deny) == 1 with input as role(trust)
+}
+
+test_rolesanywhere_wrong_issuer_fails if {
+	trust := ra_trust({
+		"ArnLike": {"aws:SourceArn": anchors},
+		"StringEquals": {
+			"aws:PrincipalTag/x509Subject/CN": "jarvis-pc",
+			"aws:PrincipalTag/x509Issuer/CN": "some-other-ca",
+		},
+	})
+	count(deny) == 1 with input as role(trust)
+}
+
+test_rolesanywhere_loose_issuer_fails if {
+	trust := ra_trust({
+		"ArnLike": {"aws:SourceArn": anchors},
+		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-pc"},
+		"StringLike": {"aws:PrincipalTag/x509Issuer/CN": "*"},
+	})
+	count(deny) == 1 with input as role(trust) # no exact issuer, a loose one next to it
 }
 
 # ------------------------------------------------------- resource allowlist

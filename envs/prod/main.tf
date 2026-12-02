@@ -86,3 +86,15 @@ module "client_cert_param" {
   region      = var.aws_region
   aws_profile = var.aws_profile
 }
+
+# PC edge worker (M5, docs/adr/0006): the media bucket and the job queue. The
+# identities that use them (the PC and the bridge) are a separate module.
+module "media" {
+  source = "../../modules/aws_media"
+
+  account_id = data.aws_caller_identity.current.account_id
+}
+
+module "pc_queue" {
+  source = "../../modules/aws_queue"
+}

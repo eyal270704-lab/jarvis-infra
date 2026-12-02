@@ -17,3 +17,11 @@ output "vps_role_arn" {
 output "server_ipv4" {
   value = module.vps.ipv4
 }
+
+output "media_bucket_name" {
+  value = module.media.bucket_name
+}
+
+output "pc_queue_url" {
+  value = module.pc_queue.queue_url
+}

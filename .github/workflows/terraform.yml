@@ -88,6 +88,13 @@ jobs:
             echo "fixture plan that replaces the server was accepted" >&2; exit 1
           fi
           conftest test --policy policy --data policy/fixtures/allow_replace policy/fixtures/plan_replaces_server.json
+      - name: bucket guard rejects the public-bucket fixture, accepts the private one
+        run: |
+          if out="$(conftest test --policy policy policy/fixtures/plan_public_bucket.json 2>&1)"; then
+            echo "fixture plan with an open bucket was accepted" >&2; exit 1
+          fi
+          grep -q "public access block" <<<"$out" || { echo "$out" >&2; echo "rejected, but not by the bucket rule" >&2; exit 1; }
+          conftest test --policy policy policy/fixtures/plan_private_bucket.json
       - name: server scripts (shellcheck, python syntax)
         run: |
           command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck

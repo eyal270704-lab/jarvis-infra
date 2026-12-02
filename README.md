@@ -37,7 +37,7 @@ The app and its `deploy/compose.yaml` live in jarvis-brain; the server pulls and
   - The VPS uses IAM Roles Anywhere.
 - State lives in S3 with native locking (`use_lockfile`).
 - Changes go through a PR: fmt, validate, tflint, trivy and `plan` on the PR, then `apply` on merge behind an environment approval.
-- Every plan passes a policy check (`policy/`, conftest): no IAM role may trust the GitHub OIDC provider unless `sub` is pinned to exact values for this repo; a role trusting Roles Anywhere must pin the certificate CN; only allowlisted providers and IAM types, and nothing that creates principals behind Terraform's back (CloudFormation, Cloud Control).
+- Every plan passes a policy check (`policy/`, conftest): no IAM role may trust the GitHub OIDC provider unless `sub` is pinned to exact values for this repo; a role trusting Roles Anywhere must pin the certificate CN; only allowlisted providers and IAM types, and nothing that creates principals behind Terraform's back (CloudFormation, Cloud Control). Every S3 bucket must block public access and have ACLs disabled (`policy/s3_private.rego`, with a failing fixture in CI).
 - The server deploys itself: a timer pulls jarvis-brain and runs `docker compose up -d --build`. Nothing connects in.
 
 ## Setup (once, before the first plan)

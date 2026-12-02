@@ -114,8 +114,8 @@ The read-write tokens are never in GitHub: the `prod` apply job reads them from 
       (`PC_BRIDGE` as `0`). Expect **8 to add, 0 to change, 0 to destroy**. Do this before the
       prod apply: the apply writes seven of them and fails if they don't exist.
    2. **Merge this PR and approve the prod apply.** The plan must be **adds only, 0 to change,
-      0 to destroy**: the media bucket, the two queues, the two roles and profiles, the bridge key
-      and certificate, and seven `terraform_data` writes to SSM (27 adds; 28 once `PC_CSR_PEM` is
+      0 to destroy**: the media bucket, the two queues and their policies, the two roles and profiles, the bridge key
+      and certificate, and seven `terraform_data` writes to SSM (28 adds; 29 once `PC_CSR_PEM` is
       set). The server is not touched, so no rebuild and no restart; keep to the usual window anyway
       (not 20:30 to 21:35). Re-read the S3 price on the pricing page first (the ADR's figure is from
       memory). The outputs you need later (none secret): `pc_role_arn`, `pc_profile_arn`,
@@ -127,7 +127,7 @@ The read-write tokens are never in GitHub: the `prod` apply job reads them from 
       this as `jarvis-pc.inf`:
       ```ini
       [NewRequest]
-      Subject = "CN=jarvis-pc, O=jarvis"
+      Subject = "CN=jarvis-pc"
       KeyAlgorithm = ECDSA_P256
       KeyLength = 256
       Exportable = FALSE
@@ -142,10 +142,11 @@ The read-write tokens are never in GitHub: the `prod` apply job reads them from 
       ```powershell
       certreq -new jarvis-pc.inf jarvis-pc.csr
       ```
-      The subject must be exactly `CN=jarvis-pc`: the role trusts nothing else. certreq writes the
-      header as `NEW CERTIFICATE REQUEST`; Terraform wants `CERTIFICATE REQUEST`, so fix both lines:
+      The subject must be exactly `CN=jarvis-pc` (no `O=`): the role trusts nothing else, and CI
+      refuses a request whose subject is anything else. certreq writes the
+      header as `NEW CERTIFICATE REQUEST`; Terraform wants `CERTIFICATE REQUEST` and Unix line endings, so fix both:
       ```powershell
-      (Get-Content -Raw jarvis-pc.csr) -replace 'NEW CERTIFICATE REQUEST', 'CERTIFICATE REQUEST' | Set-Content -NoNewline jarvis-pc.csr
+      (Get-Content -Raw jarvis-pc.csr) -replace 'NEW CERTIFICATE REQUEST', 'CERTIFICATE REQUEST' -replace "`r`n", "`n" | Set-Content -NoNewline jarvis-pc.csr
       ```
       (Not yet tried on this Windows build; if `certreq` refuses ECDSA, tell Jarvis before changing
       the algorithm.)
@@ -156,8 +157,13 @@ The read-write tokens are never in GitHub: the `prod` apply job reads them from 
       gh workflow run terraform --repo eyal270704-lab/jarvis-infra --ref main
       ```
       The plan must show **1 to add** (`tls_locally_signed_cert.pc[0]`), nothing else. Approve it.
-   6. **Fetch the certificate and bind it to the key:**
+   6. **Fetch the certificate and bind it to the key.** From a checkout of `main` that has the
+      approved apply (outputs are read from the state, so this needs your SSO login and a
+      `backend.hcl`, which is git-ignored):
       ```powershell
+      git switch main; git pull
+      aws sso login --profile jarvis-admin
+      Copy-Item envs/prod/backend.hcl.example envs/prod/backend.hcl   # fill in the account id in bucket
       terraform -chdir=envs/prod init -backend-config=backend.hcl
       terraform -chdir=envs/prod output -raw pc_client_cert_pem | Out-File -Encoding ascii jarvis-pc.crt
       certreq -accept jarvis-pc.crt

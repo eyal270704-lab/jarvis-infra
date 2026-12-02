@@ -7,7 +7,7 @@ Until M5 a request on the server that needs Chrome or a render dies with "run it
 Jarvis-PC", and Instagram carousels go out through a Tailscale Funnel opened on the laptop
 for a few minutes. M5 lets the server queue PC work (SQS `jarvis-pc-jobs`), lets the PC drain
 it when it is awake, and keeps results in a private S3 bucket (`jarvis-media-<account>`:
-`ig/`, `renders/`, `backup/`, `state/`) that the phone and Instagram reach through
+`ig/`, `renders/`, `backup/`, `state/`: `pc-health.json` and `jobs/<job-id>.json`) that the phone and Instagram reach through
 presigned URLs.
 
 The queue and the bucket are `modules/aws_queue` and `modules/aws_media`. This ADR is about
@@ -36,14 +36,14 @@ Eyal) and a certificate renewal by CSR every 12 months.
   media prefixes (below). CloudTrail (`jarvis-audit`) already records it.
 - What the PC role may do: receive, delete and extend messages of `jarvis-pc-jobs`
   (`sqs:ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, `GetQueueAttributes`);
-  write `renders/*`, `ig/*` and `state/pc-health.json` (`s3:PutObject`,
+  write `renders/*`, `ig/*`, `state/pc-health.json` and `state/jobs/*` (`s3:PutObject`,
   `s3:AbortMultipartUpload`); read and delete `ig/*` (`s3:GetObject`, `s3:DeleteObject`: it
   signs the 15-minute fetch URL for Instagram and deletes the images after the post).
   Permissions boundary `jarvis-infra-ci-workload-boundary`. Nothing else: no SSM, no EC2,
   no IAM, no ntfy.
 - **The PC has no ntfy identity** (Q-185 was superseded on 2026-12-02: "we already have
-  ntfy from the server"). The worker writes `state/<job>.json` (started, done, failed) and
-  the server side sends the pushes. One less secret on the laptop and one less manual step.
+  ntfy from the server"). The worker writes `state/jobs/<job-id>.json` (started, done, failed;
+  expires after 14 days) and the server side sends the pushes. One less secret on the laptop and one less manual step.
 - The PC's private key is created on the PC (`certreq`, non-exportable) together with a
   CSR. Terraform signs only the CSR (`tls_locally_signed_cert` with `cert_request_pem` from
   the variable `pc_csr_pem`; repo variable `PC_CSR_PEM` in CI). **The private key never
@@ -67,17 +67,23 @@ its own narrow identity, delivered through the existing generic env-group mechan
 
 - Role `jarvis-infra-pc-bridge`, profile `jarvis-pcbridge` (3600 s), certificate CN
   `jarvis-pcbridge`, same issuer.
-- Allows: `sqs:SendMessage` and `sqs:GetQueueAttributes` on both queues; `s3:PutObject` and
-  `s3:AbortMultipartUpload` on `backup/*`; `s3:GetObject` on `state/pc-health.json`,
-  `renders/*` and `ig/*`.
+- Allows: `sqs:SendMessage` on the jobs queue only; `sqs:GetQueueAttributes` on both queues;
+  `s3:PutObject` and `s3:AbortMultipartUpload` on `backup/*`; `s3:GetObject` on
+  `state/pc-health.json`, `state/jobs/*`, `renders/*` and `ig/*`; `s3:ListBucket` on the
+  bucket limited to the prefixes `state/`, `renders/` and `ig/` (never `backup/`). The last one
+  exists so a key that isn't there yet (`pc-health.json` before the first heartbeat, a job
+  status before the PC wrote it) answers 404, not 403: without `ListBucket` S3 hides the
+  difference and the bridge couldn't tell "not yet" from "denied". The condition is
+  `StringLikeIfExists`, because a plain GET carries no `s3:prefix`.
 - **The deny is not the server's.** `DenyOffServerExceptPresignedGets` uses `NotAction:
   s3:GetObject`: every call except `s3:GetObject` is refused off the server's IPs, and
   `s3:GetObject` works from anywhere, which is exactly what a presigned GET needs. Calls AWS
   makes on our behalf (`aws:ViaAWSService`) are not denied, as for the server.
-- Residual: a stolen bridge key can read `state/pc-health.json`, `renders/*` and `ig/*`
-  from any IP. It can't queue a job, write a backup, read the DLQ's contents or touch SSM.
-- The queue's resource policy names the two roles (sender: bridge, consumer: PC) and denies
-  non-TLS; there is no `Allow` for any other principal and none with a `*` principal.
+- Residual: a stolen bridge key can read `state/pc-health.json`, `state/jobs/*`, `renders/*`
+  and `ig/*` from any IP. It can't queue a job, write a backup, read the DLQ's contents or touch SSM.
+- The jobs queue's resource policy names the two roles (sender: bridge, consumer: PC) and
+  denies non-TLS; the DLQ's policy denies non-TLS too and has no `Allow`. There is no `Allow`
+  for any other principal and none with a `*` principal.
 
 ### 3. Presigned URLs die with the role session, so pushes link to the dashboard
 S3 documents that a URL signed with role credentials expires when the role session expires,
@@ -110,10 +116,15 @@ is pinned to the server's IPs except for media reads (above). That is the argume
 0003 for the server's own key, applied to a narrower role. The PC is different because its
 role is **not** IP-pinned, so its key is the one asset worth keeping out of state.
 
-Corollary: a CA that signs any CSR it is handed means the CN in the CSR is unchecked by
-Terraform (it has no CSR parser). The controls are: only Eyal sets the repo variable
-`PC_CSR_PEM`; the plan shows the certificate being added; and the roles' trust policies pin
-exact CNs, which `policy/iam_trust.rego` now enforces against an allowlist (below).
+Corollary: a CA signs any CSR it is handed, and Terraform can't read a request's subject
+(no CSR parser without an external provider; the variable only checks the PEM header). So a
+request for CN `jarvis-pcbridge` would come back as a bridge certificate. Chosen control: a
+**CI step** in `terraform.yml`, in the `checks` and `apply` jobs, that runs `openssl req
+-verify -subject` on the repo variable `PC_CSR_PEM` and fails unless the subject is exactly
+`CN=jarvis-pc`. Next to it: only Eyal sets that variable, the plan shows the certificate being
+added, and the roles' trust policies pin exact CNs, which `policy/iam_trust.rego` enforces
+against an allowlist (below). **Residual:** the CI step doesn't run on an apply from Eyal's own
+machine, where he is the one choosing the request anyway.
 
 ### 5. Policy check
 `policy/iam_trust.rego`: a role that trusts Roles Anywhere must now also pin the issuer to

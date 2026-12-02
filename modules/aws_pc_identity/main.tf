@@ -145,14 +145,17 @@ data "aws_iam_policy_document" "pc" {
     resources = [var.queue_arn]
   }
 
+  # state/jobs/<job-id>.json is the worker's status object (started, done, failed):
+  # the server side reads it and sends the pushes, so the PC needs no ntfy identity.
   # PutObject also authorises multipart uploads (big videos); AbortMultipartUpload
   # lets the CLI clean up a failed one instead of leaving parts for the lifecycle.
   statement {
-    sid     = "WriteRendersHealthAndIgImages"
+    sid     = "WriteRendersHealthJobStatusAndIgImages"
     actions = ["s3:PutObject", "s3:AbortMultipartUpload"]
     resources = [
       "${var.bucket_arn}/renders/*",
       "${var.bucket_arn}/state/pc-health.json",
+      "${var.bucket_arn}/state/jobs/*",
       "${var.bucket_arn}/ig/*",
     ]
   }
@@ -190,9 +193,16 @@ resource "aws_iam_role" "bridge" {
 }
 
 data "aws_iam_policy_document" "bridge" {
+  # Send to the jobs queue only; the DLQ is read-only for the bridge (counters).
   statement {
-    sid       = "QueueJobsAndReadCounters"
-    actions   = ["sqs:SendMessage", "sqs:GetQueueAttributes"]
+    sid       = "QueueJobs"
+    actions   = ["sqs:SendMessage"]
+    resources = [var.queue_arn]
+  }
+
+  statement {
+    sid       = "ReadQueueCounters"
+    actions   = ["sqs:GetQueueAttributes"]
     resources = [var.queue_arn, var.dlq_arn]
   }
 
@@ -203,13 +213,31 @@ data "aws_iam_policy_document" "bridge" {
   }
 
   statement {
-    sid     = "ReadHealthAndMedia"
+    sid     = "ReadHealthJobStatusAndMedia"
     actions = ["s3:GetObject"]
     resources = [
       "${var.bucket_arn}/state/pc-health.json",
+      "${var.bucket_arn}/state/jobs/*",
       "${var.bucket_arn}/renders/*",
       "${var.bucket_arn}/ig/*",
     ]
+  }
+
+  # Without s3:ListBucket, S3 answers 403 instead of 404 for a key that isn't
+  # there yet (state/pc-health.json before the first heartbeat, a job status
+  # before the PC wrote it), and the bridge can't tell "not yet" from "denied".
+  # S3 evaluates the permission on the bucket for GetObject too, where there is no
+  # s3:prefix, hence IfExists: a real listing is limited to the prefixes the bridge
+  # reads anyway, and never reaches backup/.
+  statement {
+    sid       = "TellMissingFromDenied"
+    actions   = ["s3:ListBucket"]
+    resources = [var.bucket_arn]
+    condition {
+      test     = "StringLikeIfExists"
+      variable = "s3:prefix"
+      values   = ["state/*", "renders/*", "ig/*"]
+    }
   }
 
   # Not "deny everything off the server": NotActions leaves s3:GetObject open

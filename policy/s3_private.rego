@@ -31,13 +31,23 @@ buckets contains rc if {
 	rc.type == "aws_s3_bucket"
 }
 
+# Every managed resource that exists after the plan: created, updated, replaced
+# or left alone (no-op). The blocks must come from here and not from `changes`:
+# a bucket that only gets a tag update is checked, while its unchanged block is a
+# no-op and would otherwise look missing.
+live contains rc if {
+	some rc in object.get(input, "resource_changes", [])
+	object.get(rc, "mode", "managed") == "managed"
+	rc.change.after != null
+}
+
 pabs contains rc if {
-	some rc in changes
+	some rc in live
 	rc.type == "aws_s3_bucket_public_access_block"
 }
 
 ownership_controls contains rc if {
-	some rc in changes
+	some rc in live
 	rc.type == "aws_s3_bucket_ownership_controls"
 }
 

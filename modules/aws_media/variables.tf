@@ -32,3 +32,9 @@ variable "abort_multipart_days" {
   type        = number
   default     = 2
 }
+
+variable "job_status_expire_days" {
+  description = "state/jobs/<job-id>.json: the PC worker's status object per job (started, done, failed). Read by the server while the job is fresh."
+  type        = number
+  default     = 14
+}

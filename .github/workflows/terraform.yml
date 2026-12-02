@@ -49,6 +49,21 @@ jobs:
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
+      - name: PC certificate request is for CN=jarvis-pc only
+        env:
+          PC_CSR_PEM: ${{ vars.PC_CSR_PEM }}
+        run: |
+          # Terraform can't read a request's subject and the CA signs what it is handed:
+          # a request for CN=jarvis-pcbridge would come back as a bridge certificate.
+          # Empty is fine (nothing is signed). A local apply skips this check (ADR 0006).
+          if [ -z "$PC_CSR_PEM" ]; then echo "PC_CSR_PEM is empty: nothing to check"; exit 0; fi
+          printf '%s
+' "$PC_CSR_PEM" > "$RUNNER_TEMP/pc.csr"
+          openssl req -in "$RUNNER_TEMP/pc.csr" -noout -verify
+          subject="$(openssl req -in "$RUNNER_TEMP/pc.csr" -noout -subject -nameopt RFC2253)"
+          if [ "$subject" != "subject=CN=jarvis-pc" ]; then
+            echo "PC_CSR_PEM must be a request for exactly CN=jarvis-pc (got: $subject)" >&2; exit 1
+          fi
       - name: fmt
         run: terraform fmt -check -recursive -diff
       - name: validate
@@ -187,6 +202,21 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+      - name: PC certificate request is for CN=jarvis-pc only
+        env:
+          PC_CSR_PEM: ${{ vars.PC_CSR_PEM }}
+        run: |
+          # Terraform can't read a request's subject and the CA signs what it is handed:
+          # a request for CN=jarvis-pcbridge would come back as a bridge certificate.
+          # Empty is fine (nothing is signed). A local apply skips this check (ADR 0006).
+          if [ -z "$PC_CSR_PEM" ]; then echo "PC_CSR_PEM is empty: nothing to check"; exit 0; fi
+          printf '%s
+' "$PC_CSR_PEM" > "$RUNNER_TEMP/pc.csr"
+          openssl req -in "$RUNNER_TEMP/pc.csr" -noout -verify
+          subject="$(openssl req -in "$RUNNER_TEMP/pc.csr" -noout -subject -nameopt RFC2253)"
+          if [ "$subject" != "subject=CN=jarvis-pc" ]; then
+            echo "PC_CSR_PEM must be a request for exactly CN=jarvis-pc (got: $subject)" >&2; exit 1
+          fi
       - name: read-write provider tokens from SSM (masked)
         run: |
           for pair in HCLOUD_TOKEN=/jarvis/hetzner/api_token CLOUDFLARE_API_TOKEN=/jarvis/cloudflare/api_token; do

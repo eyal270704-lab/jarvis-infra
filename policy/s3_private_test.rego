@@ -146,3 +146,30 @@ test_unchanged_bucket_is_not_checked if {
 	b := object.union(media_bucket, {"change": {"actions": ["no-op"], "after": {"bucket": "x"}}})
 	count(deny) == 0 with input as plan([b])
 }
+
+# A bucket that only gets a tag update, next to its unchanged blocks (no-op). The
+# blocks are still in the plan JSON, with their `after`.
+test_tag_only_update_with_noop_blocks_passes if {
+	b := object.union(media_bucket, {"change": {"actions": ["update"], "after": {"bucket": "b1", "tags": {"a": "b"}}, "after_unknown": {}}})
+	p := object.union(media_pab(all_blocked), {"change": {"actions": ["no-op"], "after": object.union(all_blocked, {"bucket": "b1"}), "after_unknown": {}}})
+	o := object.union(ownership("BucketOwnerEnforced"), {"change": {"actions": ["no-op"], "after": {"bucket": "b1", "rule": [{"object_ownership": "BucketOwnerEnforced"}]}, "after_unknown": {}}})
+	count(deny) == 0 with input as plan([b, p, o])
+}
+
+test_tag_only_update_with_noop_open_block_still_fails if {
+	# an unchanged block that was never fully closed is still caught
+	b := object.union(media_bucket, {"change": {"actions": ["update"], "after": {"bucket": "b1"}, "after_unknown": {}}})
+	p := object.union(media_pab(all_blocked), {"change": {"actions": ["no-op"], "after": object.union(all_blocked, {"bucket": "b1", "block_public_policy": false}), "after_unknown": {}}})
+	o := object.union(ownership("BucketOwnerEnforced"), {"change": {"actions": ["no-op"], "after": {"bucket": "b1", "rule": [{"object_ownership": "BucketOwnerEnforced"}]}, "after_unknown": {}}})
+	some msg in deny with input as plan([b, p, o])
+	contains(msg, "block_public_policy")
+}
+
+test_tag_only_update_with_deleted_block_fails if {
+	# a block that is being deleted doesn't count as present
+	b := object.union(media_bucket, {"change": {"actions": ["update"], "after": {"bucket": "b1"}, "after_unknown": {}}})
+	p := object.union(media_pab(all_blocked), {"change": {"actions": ["delete"], "before": object.union(all_blocked, {"bucket": "b1"}), "after": null, "after_unknown": {}}})
+	o := object.union(ownership("BucketOwnerEnforced"), {"change": {"actions": ["no-op"], "after": {"bucket": "b1", "rule": [{"object_ownership": "BucketOwnerEnforced"}]}, "after_unknown": {}}})
+	some msg in deny with input as plan([b, p, o])
+	contains(msg, "public_access_block")
+}

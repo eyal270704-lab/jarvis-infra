@@ -148,8 +148,11 @@ Loop: every 5 s validate and send each `outbox/*.json` (schema version 1, at mos
 6 jobs an hour, no path tricks), then move it to `sent/`; every 60 s read both queues'
 counters and `state/pc-health.json`, then write `queue.json`; on a `presign/req/*` write a
 1-hour GET URL for a key under `renders/` or `ig/` into `presign/res/`; daily 03:30 a
-`git bundle` of the vault to `backup/`. Names in the queue message and the status object
-`state/<job>.json` are defined in the app PR (`scripts/pcq.py`).
+`git bundle` of the vault to `backup/`. The queue message and the status object are defined in the
+app PR (`scripts/pcq.py`). The status object's key is **`state/jobs/<job-id>.json`** (the PC writes
+it, the bridge reads it, it expires after 14 days). A GET of a key that isn't there yet answers 404
+(the bridge may list `state/`, `renders/` and `ig/`), so the bridge treats 404 as "not yet" and
+403 as a fault.
 
 **Pushes:** the PC has no ntfy identity (Q-185). "Job started" and "render ready" pushes come
 from the server side. `pcbridge.env` carries no ntfy token, so how the push is sent is for the
@@ -167,14 +170,14 @@ account's trust anchors, issuer CN `jarvis-rolesanywhere-ca` and exactly one sub
 | Role / profile | `jarvis-infra-jarvis-pc` / `jarvis-jarvis-pc` | `jarvis-infra-pc-bridge` / `jarvis-pcbridge` |
 | Certificate CN | `jarvis-pc` | `jarvis-pcbridge` |
 | Private key | made on the PC, non-exportable, Windows store; Terraform signs only its CSR (`PC_CSR_PEM`) | made by Terraform; in state, SSM and `pcbridge.env` |
-| SQS | `jarvis-pc-jobs`: `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, `GetQueueAttributes` | `jarvis-pc-jobs` and its DLQ: `SendMessage`, `GetQueueAttributes` |
-| S3 `jarvis-media-<account>` | write (and abort multipart): `renders/*`, `ig/*`, `state/pc-health.json`; read and delete `ig/*` | write (and abort multipart): `backup/*`; read: `state/pc-health.json`, `renders/*`, `ig/*` |
+| SQS | `jarvis-pc-jobs`: `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, `GetQueueAttributes` | `SendMessage` on `jarvis-pc-jobs` only; `GetQueueAttributes` on it and on the DLQ |
+| S3 `jarvis-media-<account>` | write (and abort multipart): `renders/*`, `ig/*`, `state/pc-health.json`, `state/jobs/*`; read and delete `ig/*` | write (and abort multipart): `backup/*`; read: `state/pc-health.json`, `state/jobs/*`, `renders/*`, `ig/*`; list `state/`, `renders/`, `ig/` |
 | Network pin | none (the laptop roams) | denied off the server's IPs for everything except `s3:GetObject`, so presigned URLs work from the phone |
 | Nothing else | no SSM, EC2, IAM, ntfy | no SSM, EC2, IAM, no read of queue messages |
 
 The bucket is private (public access blocked, ACLs off, SSE-S3, TLS only): nothing is served
 by it, only presigned URLs. Prefixes: `ig/` 1 day, `renders/` 14 days, `backup/` 30 days,
-`state/` no expiry; incomplete multipart uploads abort after 2 days.
+`state/jobs/` 14 days, `state/pc-health.json` no expiry; incomplete multipart uploads abort after 2 days.
 
 Presigned URLs from role credentials die with the role session, so a push links to the
 dashboard (`/media/<id>`, behind Access), and every tap gets a fresh 1-hour URL from the

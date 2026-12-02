@@ -7,6 +7,7 @@
 #   renders/<job-id>/<file>           expires after renders_expire_days (14)
 #   backup/vault-YYYY-MM-DD.bundle    expires after backup_expire_days (30)
 #   state/pc-health.json              overwritten in place, no expiry
+#   state/jobs/<job-id>.json          worker status (started, done, failed), expires after job_status_expire_days (14)
 #
 # Not versioned: backup objects are date-stamped (nothing is overwritten) and
 # versions would only keep deleted renders billing after their lifecycle ran.
@@ -76,6 +77,19 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
     }
   }
 
+  # The worker's status objects (state/jobs/<job-id>.json) are only read while a
+  # job is fresh. The rest of state/ (pc-health.json) is overwritten in place.
+  rule {
+    id     = "job-status"
+    status = "Enabled"
+    filter {
+      prefix = "state/jobs/"
+    }
+    expiration {
+      days = var.job_status_expire_days
+    }
+  }
+
   rule {
     id     = "vault-backups"
     status = "Enabled"
@@ -87,7 +101,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
     }
   }
 
-  # Whole bucket, so it also covers state/ (which never expires).
+  # Whole bucket, so it also covers state/ (pc-health.json never expires).
   rule {
     id     = "abort-incomplete-multipart"
     status = "Enabled"

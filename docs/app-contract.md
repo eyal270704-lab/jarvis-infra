@@ -1,6 +1,6 @@
 # The contract between the server and jarvis-brain
 
-The one shared contract for M2 (ADR 0003), M3 (ADR 0004) and M4 (ADR 0005). jarvis-brain's `dashboard/DEPLOY.md` links
+The one shared contract for M2 (ADR 0003), M3 (ADR 0004), M4 (ADR 0005) and M5 (ADR 0006). jarvis-brain's `dashboard/DEPLOY.md` links
 here instead of repeating it. A change on either side is a PR that edits this file first.
 
 ## The contract
@@ -52,6 +52,14 @@ still reading `placeholder...` counts as unset and is left out of its file.
 | `env/wa/WA_PILL_TO` | `${ENV_DIR}/wa.env` | wa-pill only: the recipient, international digits |
 | `env/wa/WA_OWNER_PHONE` | `${ENV_DIR}/wa.env` | wa-pill only: Eyal's number (pairing code, test sends) |
 | `env/wa/WA_PILL_SEND` | `${ENV_DIR}/wa.env` | wa-pill only; created as `0` (dry run), set to `1` at the M3 cutover |
+| `env/pcbridge/BRIDGE_CERT_B64` | `${ENV_DIR}/pcbridge.env` | `pcbridge` only: its Roles Anywhere certificate, PEM base64 on one line (public). Written by the `envs/prod` apply, renewed with it |
+| `env/pcbridge/BRIDGE_KEY_B64` | `${ENV_DIR}/pcbridge.env` | `pcbridge` only: its private key, PEM base64 on one line. Written by the `envs/prod` apply |
+| `env/pcbridge/BRIDGE_ANCHOR_ARN` | `${ENV_DIR}/pcbridge.env` | `pcbridge`: trust anchor ARN for `aws_signing_helper` (not secret). Written by the apply |
+| `env/pcbridge/BRIDGE_PROFILE_ARN` | `${ENV_DIR}/pcbridge.env` | `pcbridge`: Roles Anywhere profile `jarvis-pcbridge` (not secret). Written by the apply |
+| `env/pcbridge/BRIDGE_ROLE_ARN` | `${ENV_DIR}/pcbridge.env` | `pcbridge`: role `jarvis-infra-pc-bridge` (not secret). Written by the apply |
+| `env/pcbridge/PC_QUEUE_URL` | `${ENV_DIR}/pcbridge.env` | `pcbridge`: URL of the queue `jarvis-pc-jobs`. Written by the apply |
+| `env/pcbridge/PC_MEDIA_BUCKET` | `${ENV_DIR}/pcbridge.env` | `pcbridge`: bucket `jarvis-media-<account>`. Written by the apply |
+| `env/pcbridge/PC_BRIDGE` | `${ENV_DIR}/pcbridge.env` | `pcbridge`; runtime switch, created as `0` (idle), set to `1` after the PC worker is installed. Set by hand |
 | `host/deploy_key` | `${SECRETS_DIR}/deploy_key` | git on the host; autosave through a compose `secrets:` entry |
 | `host/tunnel_token` | `/etc/cloudflared/tunnel.env` | cloudflared only |
 | `host/client_cert` | `/etc/jarvis/pki/client.crt` | Roles Anywhere renewals only |
@@ -77,14 +85,15 @@ The app refuses `ANTHROPIC_API_KEY` (it would bill the API), so there is none.
 - Autosave's git: `GIT_SSH_COMMAND` with the deploy key and `UserKnownHostsFile` pointing
   at `github_known_hosts`, both from `${SECRETS_DIR}` as compose `secrets:`.
 
-## State on the server (M3, M4)
-The server is no longer stateless. Two services keep state a rebuild loses:
+## State on the server (M3, M4, M5)
+The server is no longer stateless. Two services keep state a rebuild loses (pcbridge only has files under the checkout):
 
 | Service | Volume | Holds | Lost on rebuild means |
 | - | - | - | - |
 | wa-pill | named volume `wa-auth` at `/data` | Baileys linked-device creds, the daily send markers | a WhatsApp relink (pairing code from the dashboard, ~1 min) |
 | claude-rc | named volume `claude-home` at `/home/jarvis` | the claude.ai login (`.credentials.json`, 0600), workspace trust | a Claude re-login over SSH (~3 min); the login refreshes itself, so it can't live in SSM |
 | ntfy | named volume `ntfy-data` | cache and auth db, rebuilt from `env/ntfy/` | nothing |
+| pcbridge (M5) | none: bind `APP_DIR/.jarvis/pc` (gitignored) | unsent `outbox/`, `sent/`, `rejected/`, `presign/`, `queue.json`, `pc-health.json` | jobs still in `outbox/` (the queue itself, in SQS, is unaffected) |
 
 wa-pill runs as `10001`, on its own network `wa` (egress to WhatsApp only, never `ntfy` or
 `default`), with `env_file: ${ENV_DIR}/wa.env` (`required: false`), and binds only
@@ -112,6 +121,64 @@ need different credentials:
   `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` and `CLAUDE_CODE_DISABLE_FEATURE_FLAGS` (each
   disables Remote Control), and `ANTHROPIC_API_KEY` (the Pro plan is the only billing path).
 - `tty: true` and `stdin_open: true` are allowed (first-run prompts, `exec -it` login).
+
+## PC edge worker (M5)
+The server queues Chrome and render jobs for the laptop; the laptop drains them when it is
+awake; results go to S3. Why and what was rejected: ADR 0006. AWS side: `modules/aws_media`
+(bucket `jarvis-media-<account>`), `modules/aws_queue` (`jarvis-pc-jobs` + `jarvis-pc-jobs-dlq`)
+and `modules/aws_pc_identity` (the two identities below).
+
+### The `pcbridge` container
+The only server-side AWS client for this, because no other container may hold AWS credentials.
+A Claude session never calls SQS: it writes a file under `.jarvis/pc/` and the bridge
+validates and sends it.
+
+| Item | Contract |
+| - | - |
+| Service / network | `pcbridge`, own egress-only network **`pcbridge`** (never `ntfy`, `wa`, `claude` or `default`) |
+| Run as | `10001`, read-only root, `cap_drop: ALL`, `no-new-privileges`, `init`, `mem_limit: 256m` |
+| Env | `env_file: ${ENV_DIR}/pcbridge.env` only (`required: false`). Never `app.env`, `claude*.env`, `wa.env`, `ntfy.env`, the deploy key or the Docker socket |
+| Mounts | `APP_DIR` read-only, plus `APP_DIR/.jarvis/pc` read-write; both under the host-path allowlist. `/etc/jarvis/pki` is not mounted: the bridge has its own key from `pcbridge.env` |
+| AWS | `aws_signing_helper credential-process` with `BRIDGE_CERT_B64`, `BRIDGE_KEY_B64`, `BRIDGE_ANCHOR_ARN`, `BRIDGE_PROFILE_ARN`, `BRIDGE_ROLE_ARN`; region `eu-central-1` is a constant in the compose file. 1-hour sessions |
+| Switch | `PC_BRIDGE=0`: the container idles and keeps its heartbeat. `1`: it works. Rollback is `0`, then `jarvis-secrets` and `jarvis-deploy`, no rebuild |
+| Files (all under `.jarvis/pc/`) | `outbox/<id>.json` (written by a session), `sent/`, `rejected/`, `presign/req/` and `presign/res/`, `queue.json`, `pc-health.json` |
+
+Loop: every 5 s validate and send each `outbox/*.json` (schema version 1, at most 8 KB,
+`kind` in `chrome` or `render`, `profile` in `chrome` or `vault`, `budget` at most 4, at most
+6 jobs an hour, no path tricks), then move it to `sent/`; every 60 s read both queues'
+counters and `state/pc-health.json`, then write `queue.json`; on a `presign/req/*` write a
+1-hour GET URL for a key under `renders/` or `ig/` into `presign/res/`; daily 03:30 a
+`git bundle` of the vault to `backup/`. Names in the queue message and the status object
+`state/<job>.json` are defined in the app PR (`scripts/pcq.py`).
+
+**Pushes:** the PC has no ntfy identity (Q-185). "Job started" and "render ready" pushes come
+from the server side. `pcbridge.env` carries no ntfy token, so how the push is sent is for the
+app PR to settle (a publish-only token as `env/pcbridge/JARVIS_NTFY_TOKEN`, which needs a
+bootstrap PR, or the loops container pushing from status files).
+
+### The two identities
+Both are IAM Roles Anywhere under the one CA and trust anchor of the server (`jarvis-jarvis-1`),
+sessions 1 hour, permissions boundary `jarvis-infra-ci-workload-boundary`, trust pinned to this
+account's trust anchors, issuer CN `jarvis-rolesanywhere-ca` and exactly one subject CN.
+
+| | PC | Bridge |
+| - | - | - |
+| Where | Eyal's laptop, scheduled task "Jarvis PC Worker" | `pcbridge` container on jarvis-1 |
+| Role / profile | `jarvis-infra-jarvis-pc` / `jarvis-jarvis-pc` | `jarvis-infra-pc-bridge` / `jarvis-pcbridge` |
+| Certificate CN | `jarvis-pc` | `jarvis-pcbridge` |
+| Private key | made on the PC, non-exportable, Windows store; Terraform signs only its CSR (`PC_CSR_PEM`) | made by Terraform; in state, SSM and `pcbridge.env` |
+| SQS | `jarvis-pc-jobs`: `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, `GetQueueAttributes` | `jarvis-pc-jobs` and its DLQ: `SendMessage`, `GetQueueAttributes` |
+| S3 `jarvis-media-<account>` | write (and abort multipart): `renders/*`, `ig/*`, `state/pc-health.json`; read and delete `ig/*` | write (and abort multipart): `backup/*`; read: `state/pc-health.json`, `renders/*`, `ig/*` |
+| Network pin | none (the laptop roams) | denied off the server's IPs for everything except `s3:GetObject`, so presigned URLs work from the phone |
+| Nothing else | no SSM, EC2, IAM, ntfy | no SSM, EC2, IAM, no read of queue messages |
+
+The bucket is private (public access blocked, ACLs off, SSE-S3, TLS only): nothing is served
+by it, only presigned URLs. Prefixes: `ig/` 1 day, `renders/` 14 days, `backup/` 30 days,
+`state/` no expiry; incomplete multipart uploads abort after 2 days.
+
+Presigned URLs from role credentials die with the role session, so a push links to the
+dashboard (`/media/<id>`, behind Access), and every tap gets a fresh 1-hour URL from the
+bridge. Only Instagram images are signed by the PC itself (15 minutes, fetched once).
 
 ## Ports
 Publish on loopback; cloudflared on the host is the only client.

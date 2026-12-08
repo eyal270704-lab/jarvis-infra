@@ -189,3 +189,17 @@ module "pcbridge_role_param" {
   region      = var.aws_region
   aws_profile = var.aws_profile
 }
+
+# M6 router eval: Bedrock InvokeModel (Nova only) for the server's role and the
+# PC's. On the server the key behind that role is the host's (root only): no
+# container can use this grant until a later change gives one a way to.
+module "bedrock" {
+  source = "../../modules/aws_bedrock_invoke"
+
+  region     = var.aws_region
+  account_id = data.aws_caller_identity.current.account_id
+  role_names = {
+    vps = module.identity.role_name
+    pc  = module.pc_identity.pc_role_name
+  }
+}

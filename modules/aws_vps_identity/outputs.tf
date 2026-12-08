@@ -38,3 +38,7 @@ output "ca_common_name" {
   description = "The issuer CN the roles' trust policies pin."
   value       = local.ca_common_name
 }
+
+output "role_name" {
+  value = aws_iam_role.this.name
+}

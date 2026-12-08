@@ -18,7 +18,7 @@ The always-on budget is $5–10 a month.
 ## Layout
 ```
 bootstrap/   human-applied: S3 state bucket, GitHub OIDC roles, budgets, CloudTrail, the SSM parameters
-modules/     hetzner_vps, cloudflare_edge, aws_vps_identity, aws_media, aws_queue, aws_pc_identity, ssm_put_value (later: aws_watchdog, aws_agentcore)
+modules/     hetzner_vps, cloudflare_edge, aws_vps_identity, aws_media, aws_queue, aws_pc_identity, aws_bedrock_invoke, ssm_put_value (later: aws_watchdog, aws_agentcore)
 envs/prod/   the live stack, composed from modules
 docs/adr/    architecture decision records
 docs/app-contract.md   what the server gives the app (jarvis-brain) and expects back
@@ -37,7 +37,7 @@ The app and its `deploy/compose.yaml` live in jarvis-brain; the server pulls and
   - The VPS, the PC edge worker and the pcbridge container use IAM Roles Anywhere (one CA; the PC's key is made on the PC and never reaches Terraform).
 - State lives in S3 with native locking (`use_lockfile`).
 - Changes go through a PR: fmt, validate, tflint, trivy and `plan` on the PR, then `apply` on merge behind an environment approval.
-- Every plan passes a policy check (`policy/`, conftest): no IAM role may trust the GitHub OIDC provider unless `sub` is pinned to exact values for this repo; a role trusting Roles Anywhere must pin the issuer and one certificate CN from an allowlist (`jarvis-1`, `jarvis-pc`, `jarvis-pcbridge`); only allowlisted providers and IAM types, and nothing that creates principals behind Terraform's back (CloudFormation, Cloud Control). Every S3 bucket must block public access and have ACLs disabled (`policy/s3_private.rego`, with a failing fixture in CI).
+- Every plan passes a policy check (`policy/`, conftest): no IAM role may trust the GitHub OIDC provider unless `sub` is pinned to exact values for this repo; a role trusting Roles Anywhere must pin the issuer and one certificate CN from an allowlist (`jarvis-1`, `jarvis-pc`, `jarvis-pcbridge`); only allowlisted providers and IAM types, and nothing that creates principals behind Terraform's back (CloudFormation, Cloud Control). Every S3 bucket must block public access and have ACLs disabled (`policy/s3_private.rego`, with a failing fixture in CI). A policy that allows Bedrock must name its actions and full resource ARNs, never a wildcard (`policy/bedrock_scope.rego`).
 - The server deploys itself: a timer pulls jarvis-brain and runs `docker compose up -d --build`. Nothing connects in.
 
 ## Setup (once, before the first plan)

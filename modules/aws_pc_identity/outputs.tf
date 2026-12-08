@@ -30,3 +30,7 @@ output "bridge_key_b64" {
   value       = base64encode(tls_private_key.bridge.private_key_pem)
   sensitive   = true
 }
+
+output "pc_role_name" {
+  value = aws_iam_role.pc.name
+}

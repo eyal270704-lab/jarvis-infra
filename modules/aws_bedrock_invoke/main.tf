@@ -5,13 +5,19 @@
 #
 # From eu-central-1 these models are called through the EU cross-region inference
 # profiles, and IAM then checks the profile AND the foundation model in each
-# destination region. The model ARNs are usable only through our own profile
-# (bedrock:InferenceProfileArn), never invoked directly.
+# destination region. The Nova Micro model ARNs are usable only through our own
+# profile (bedrock:InferenceProfileArn), never invoked directly.
+#
+# Nova Lite and Nova Pro models carry no such condition: a call through the prompt
+# router is denied under it (AccessDeniedException on the Lite model, seen on the
+# first call, 2026-12-08). So these roles can also invoke those two models
+# directly in the destination regions.
 #
 # Nova Pro is here only because the default Nova router chooses between Nova Lite
 # and Nova Pro. IAM can't limit it to calls that come through the router, so a
-# holder of these credentials can also call the Nova Pro profile itself. Drop the
-# two IPR statements to take the router (and Nova Pro) out.
+# holder of these credentials can also call the Nova Pro profile itself. To take the
+# router (and Nova Pro) out, drop IprDefaultNovaRouter and the Pro models, and put
+# the Lite models back under the profile condition.
 
 locals {
   # Destination regions of the eu.amazon.nova-* profiles when called from
@@ -38,13 +44,13 @@ data "aws_iam_policy_document" "invoke" {
   }
 
   statement {
-    sid       = "NovaModelsThroughThoseProfiles"
+    sid       = "NovaMicroThroughItsProfile"
     actions   = ["bedrock:InvokeModel"]
-    resources = concat(local.models["micro"], local.models["lite"])
+    resources = local.models["micro"]
     condition {
       test     = "StringEquals"
       variable = "bedrock:InferenceProfileArn"
-      values   = [local.profile["micro"], local.profile["lite"]]
+      values   = [local.profile["micro"]]
     }
   }
 
@@ -55,14 +61,9 @@ data "aws_iam_policy_document" "invoke" {
   }
 
   statement {
-    sid       = "IprNovaProThroughItsProfile"
+    sid       = "NovaLiteAndProModels"
     actions   = ["bedrock:InvokeModel"]
-    resources = local.models["pro"]
-    condition {
-      test     = "StringEquals"
-      variable = "bedrock:InferenceProfileArn"
-      values   = [local.profile["pro"]]
-    }
+    resources = concat(local.models["lite"], local.models["pro"])
   }
 }
 

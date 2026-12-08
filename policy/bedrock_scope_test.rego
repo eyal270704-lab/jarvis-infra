@@ -80,17 +80,27 @@ test_bedrock_inline_role_policy_fails if {
 	}]}
 }
 
-test_bedrock_aws_managed_policy_attachment_fails if {
-	count(deny) == 1 with input as {"resource_changes": [{
-		"address": "aws_iam_role_policy_attachment.test",
-		"type": "aws_iam_role_policy_attachment",
-		"provider_name": "registry.terraform.io/hashicorp/aws",
-		"change": {
-			"actions": ["create"],
-			"after": {"policy_arn": "arn:aws:iam::aws:policy/AmazonBedrockFullAccess"},
-			"after_unknown": {},
-		},
-	}]}
+attachment(arn) := {"resource_changes": [{
+	"address": "aws_iam_role_policy_attachment.test",
+	"type": "aws_iam_role_policy_attachment",
+	"provider_name": "registry.terraform.io/hashicorp/aws",
+	"change": {"actions": ["create"], "after": {"policy_arn": arn}, "after_unknown": {}},
+}]}
+
+test_bedrock_aws_bedrock_policy_attachment_fails if {
+	count(deny) == 1 with input as attachment("arn:aws:iam::aws:policy/AmazonBedrockFullAccess")
+}
+
+test_bedrock_aws_admin_policy_attachment_fails if {
+	count(deny) == 1 with input as attachment("arn:aws:iam::aws:policy/AdministratorAccess")
+}
+
+test_bedrock_aws_power_user_attachment_fails if {
+	count(deny) == 1 with input as attachment("arn:aws:iam::aws:policy/PowerUserAccess")
+}
+
+test_bedrock_own_policy_attachment_passes if {
+	count(deny) == 0 with input as attachment("arn:aws:iam::111111111111:policy/jarvis-infra-example")
 }
 
 test_bedrock_unknown_policy_warns if {

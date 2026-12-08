@@ -5,7 +5,7 @@
 # resources in full: no wildcard in either (bedrock:* on * above all).
 #
 # Covers role policies, managed policies defined here, inline role policies and
-# attachments of AWS's own Bedrock policies. A policy document that is unknown at
+# attachments of AWS's own policies (all refused). A policy document that is unknown at
 # plan time can't be read: that is a warning, not a failure, because on a first
 # apply many ordinary policies are unknown (they name resources not yet created).
 package main
@@ -83,10 +83,10 @@ deny contains msg if {
 	msg := sprintf("%s: allows %s with NotResource; Bedrock resources must be listed as full ARNs", [address, action])
 }
 
-aws_bedrock_policy(arn) if {
-	startswith(arn, "arn:aws:iam::aws:policy/")
-	contains(lower(arn), "bedrock")
-}
+# AWS's own policies can grant Bedrock without saying so (AdministratorAccess,
+# PowerUserAccess, the SageMaker and Bedrock ones), so none is attached from this
+# stack. One that is really needed is a reviewed change to this list.
+allowed_aws_policies := set()
 
 attached_policy_arns contains [rc.address, rc.change.after.policy_arn] if {
 	some rc in managed_resources
@@ -102,8 +102,9 @@ attached_policy_arns contains [rc.address, arn] if {
 
 deny contains msg if {
 	some [address, arn] in attached_policy_arns
-	aws_bedrock_policy(arn)
-	msg := sprintf("%s: attaches AWS's %s, which is broader than named models; write the statement instead", [address, arn])
+	startswith(arn, "arn:aws:iam::aws:policy/")
+	not arn in allowed_aws_policies
+	msg := sprintf("%s: attaches the AWS policy %s, which this check can't read; write the statements instead, or allow it in policy/bedrock_scope.rego", [address, arn])
 }
 
 warn contains msg if {

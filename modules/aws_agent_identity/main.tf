@@ -23,6 +23,10 @@ locals {
 
   # Nova Lite through the EU profile (IAM checks the profile and the model in every
   # destination region) and Titan V2 in-region.
+  # Built from the names: the index ARN is only known after creation, and a policy
+  # that is unknown at plan time is skipped by policy/bedrock_scope.rego.
+  vector_index_arn = "arn:aws:s3vectors:${var.region}:${var.account_id}:bucket/${var.vector_bucket_name}/index/${var.vector_index_name}"
+
   model_arns = concat(
     ["arn:aws:bedrock:${var.region}:${var.account_id}:inference-profile/eu.amazon.nova-lite-v1:0"],
     [for r in local.destination : "arn:aws:bedrock:${r}::foundation-model/amazon.nova-lite-v1:0"],
@@ -102,18 +106,6 @@ data "aws_iam_policy_document" "agent" {
     resources = local.model_arns
   }
 
-  # Start a run, and end its session early (memory is billed until the session
-  # ends). IAM takes the runtime ARN for the runtime and its DEFAULT endpoint for the
-  # call. Left out until the runtime exists: a policy with no resource is not valid.
-  dynamic "statement" {
-    for_each = var.runtime_enabled ? [1] : []
-    content {
-      sid       = "RunTheResearcher"
-      actions   = ["bedrock-agentcore:InvokeAgentRuntime", "bedrock-agentcore:StopRuntimeSession"]
-      resources = [var.runtime_arn, "${var.runtime_arn}/runtime-endpoint/DEFAULT"]
-    }
-  }
-
   statement {
     sid = "UseTheVectorIndex"
     actions = [
@@ -124,7 +116,7 @@ data "aws_iam_policy_document" "agent" {
       "s3vectors:DeleteVectors",
       "s3vectors:GetIndex",
     ]
-    resources = [var.vector_index_arn]
+    resources = [local.vector_index_arn]
   }
 
   # The load-bearing control, as for the server's role: a stolen certificate (or the
@@ -152,6 +144,29 @@ resource "aws_iam_role_policy" "agent" {
   name   = "agent-bridge"
   role   = aws_iam_role.agent.id
   policy = data.aws_iam_policy_document.agent.json
+}
+
+# Start a run, and end its session early (memory is billed until the session ends).
+# IAM takes the runtime ARN for the runtime and its DEFAULT endpoint for the call.
+# A policy of its own, and only once the runtime exists: its ARN is unknown until then,
+# and an unknown policy document is skipped by policy/bedrock_scope.rego, which must
+# not happen to the model permissions in the policy above.
+data "aws_iam_policy_document" "runtime_invoke" {
+  count = var.runtime_enabled ? 1 : 0
+
+  statement {
+    sid       = "RunTheResearcher"
+    actions   = ["bedrock-agentcore:InvokeAgentRuntime", "bedrock-agentcore:StopRuntimeSession"]
+    resources = [var.runtime_arn, "${var.runtime_arn}/runtime-endpoint/DEFAULT"]
+  }
+}
+
+resource "aws_iam_role_policy" "runtime_invoke" {
+  count = var.runtime_enabled ? 1 : 0
+
+  name   = "agent-runtime-invoke"
+  role   = aws_iam_role.agent.id
+  policy = data.aws_iam_policy_document.runtime_invoke[0].json
 }
 
 resource "aws_rolesanywhere_profile" "agent" {

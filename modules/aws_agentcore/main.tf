@@ -27,6 +27,10 @@ locals {
     ["arn:aws:bedrock:${var.region}::foundation-model/amazon.titan-embed-text-v2:0"],
   )
 
+  # Built from the names: the index ARN is only known after creation, and a policy
+  # that is unknown at plan time is skipped by policy/bedrock_scope.rego.
+  vector_index_arn = "arn:aws:s3vectors:${var.region}:${var.account_id}:bucket/${var.vector_bucket_name}/index/${var.vector_index_name}"
+
   log_groups = "arn:aws:logs:${var.region}:${var.account_id}:log-group:/aws/bedrock-agentcore/runtimes"
 
   # Both roles are assumed by the service, for this account's AgentCore resources.
@@ -39,7 +43,7 @@ locals {
 # ---------------------------------------------------------- package bucket
 
 # Private, versioned (a bad upload can be rolled back by version id), TLS only.
-# Written by Eyal with his own login (aws s3 cp); read by CreateAgentRuntime as the
+# Written by the owner with their own login (aws s3 cp); read by CreateAgentRuntime as the
 # caller (the apply role). Nothing in the runtime's role touches it.
 resource "aws_s3_bucket" "package" {
   bucket = local.package_bucket
@@ -209,18 +213,14 @@ data "aws_iam_policy_document" "runtime" {
     resources = local.model_arns
   }
 
-  statement {
-    sid       = "CallTheGateway"
-    actions   = ["bedrock-agentcore:InvokeGateway"]
-    resources = [aws_bedrockagentcore_gateway.this.gateway_arn]
-  }
-
   # Read only. With returnMetadata the excerpt comes back, so GetVectors goes with
-  # QueryVectors. No Put or Delete: only the server's identity writes the index.
+  # QueryVectors. No Put, Delete or List: only the server's identity writes the index.
+  # NOTE: this role can read the index and the runtime has public egress, so a
+  # prompt-injected researcher could send excerpts out. Accepted risk, docs/adr/0007.
   statement {
     sid       = "ReadTheVectorIndex"
-    actions   = ["s3vectors:QueryVectors", "s3vectors:GetVectors", "s3vectors:ListVectors"]
-    resources = [var.vector_index_arn]
+    actions   = ["s3vectors:QueryVectors", "s3vectors:GetVectors"]
+    resources = [local.vector_index_arn]
   }
 }
 
@@ -228,6 +228,23 @@ resource "aws_iam_role_policy" "runtime" {
   name   = "agentcore-runtime"
   role   = aws_iam_role.runtime.id
   policy = data.aws_iam_policy_document.runtime.json
+}
+
+# A policy of its own, because the gateway's ARN is unknown until it exists and an
+# unknown policy document is skipped by the Bedrock scope check (policy/bedrock_scope.rego).
+# This way only this one statement goes unchecked, not the model permissions above.
+data "aws_iam_policy_document" "runtime_gateway" {
+  statement {
+    sid       = "CallTheGateway"
+    actions   = ["bedrock-agentcore:InvokeGateway"]
+    resources = [aws_bedrockagentcore_gateway.this.gateway_arn]
+  }
+}
+
+resource "aws_iam_role_policy" "runtime_gateway" {
+  name   = "agentcore-gateway"
+  role   = aws_iam_role.runtime.id
+  policy = data.aws_iam_policy_document.runtime_gateway.json
 }
 
 # The gateway's own role carries no permissions until it has a target to call (a
@@ -295,5 +312,5 @@ resource "aws_bedrockagentcore_agent_runtime" "this" {
     GATEWAY_URL = aws_bedrockagentcore_gateway.this.gateway_url
   }
 
-  depends_on = [aws_iam_role_policy.runtime]
+  depends_on = [aws_iam_role_policy.runtime, aws_iam_role_policy.runtime_gateway]
 }

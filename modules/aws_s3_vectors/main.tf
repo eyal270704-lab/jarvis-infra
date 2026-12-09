@@ -8,7 +8,7 @@
 # Vector key = the note's path in the vault. Metadata: "path" (filterable) and
 # "excerpt" (not filterable; it is returned with a hit, never searched on).
 # 1024 is Titan V2's default output size; changing it means a new index.
-# D8 (docs/adr/0007): the app never indexes People, money, poker-ledger or client notes.
+# The app keeps an exclude list of private notes and never indexes them (docs/adr/0007).
 
 resource "aws_s3vectors_vector_bucket" "this" {
   vector_bucket_name = var.bucket_name

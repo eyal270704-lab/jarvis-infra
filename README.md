@@ -213,16 +213,19 @@ The read-write tokens are never in GitHub: the `prod` apply job reads them from 
       (`AGENT_BRIDGE` as `0`) and the budget `jarvis-m7-agent-3usd` (mail only: it warns, it does
       not stop spend). Expect **11 to add, 0 to change, 0 to destroy**.
    2. **Merge this PR and approve the prod apply.** The plan must be **adds only, 0 to change,
-      0 to destroy**: the vector bucket and index, the code bucket (7 resources), the gateway and its
-      two roles, the agentbridge certificate, key, role, policy and profile, and nine `terraform_data`
-      writes to SSM (28 adds in all). The server is not touched. There is no Runtime yet.
+      0 to destroy**: the vector bucket and index, the code bucket (7 resources), the gateway, its two roles
+      and the runtime's two policies, the agentbridge certificate, key, role, policy and profile, and nine `terraform_data`
+      writes to SSM (29 adds in all). The server is not touched. There is no Runtime yet.
    3. **Later, when the app has built the researcher's zip:** `aws s3 cp` it to the code bucket
       (`agent_package_bucket` output), then set the repo variables and run the workflow by hand on `main`:
       ```powershell
       gh variable set AGENT_PACKAGE_KEY --repo eyal270704-lab/jarvis-infra --body "<key of the zip>"
       gh workflow run terraform --repo eyal270704-lab/jarvis-infra --ref main
       ```
-      The plan must be adds only: the Runtime, and one statement more on the agent's role. Approve it.
+      **This plan is not "adds only".** Expect 3 to add, 0 to change, 1 to destroy: the Runtime, the agent role's
+      runtime-invoke policy, and the `AGENT_RUNTIME_ARN` SSM write replaced (the value goes from a placeholder to
+      the ARN; the destroy only drops its trigger record, the parameter itself is overwritten). Anything else, or a
+      destroy of a real resource, stop. Approve it.
    4. **Merge the app PR** (jarvis-brain): the deploy timer starts `agentbridge` idle (`AGENT_BRIDGE=0`).
    5. **Switch on:** `put-parameter` `/jarvis/app/env/agent/AGENT_BRIDGE` to `1`, then `jarvis-secrets` and
       `jarvis-deploy` on the server. The first paid run is quoted to you first.

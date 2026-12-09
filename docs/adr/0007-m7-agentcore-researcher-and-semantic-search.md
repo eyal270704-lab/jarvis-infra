@@ -6,7 +6,7 @@
 M7 adds a researcher that runs on Amazon Bedrock AgentCore (Nova Lite as the model) and a
 semantic search over the vault (Titan Text Embeddings V2 into S3 Vectors, rebuilt from git;
 never the source of truth). Decision D7 of the plan: at most $3 a month of AWS for both, on
-top of today's bill. D8: People, money, the poker ledger and client notes never go to AWS.
+top of today's bill. D8: the private areas the plan lists never go to AWS.
 The server's containers have no AWS credentials: the `jarvis-1` role's key is root-only on
 the host (ADR 0003), and that role also reads every secret under `/jarvis/app`.
 
@@ -38,7 +38,9 @@ and `jarvis-infra-agentcore-gateway`. The env group `env/agent/*` is in `docs/ap
 `CreateAgentRuntime` needs the zip, and the zip is built in jarvis-brain. So the first apply makes
 the identity, the gateway, the index and the (empty) code bucket; the Runtime appears when the repo
 variable `AGENT_PACKAGE_KEY` names an uploaded zip (the PC's CSR works the same way). The agent's
-invoke permission is added to the identity at that moment.
+invoke permission is added to the identity at that moment, as a policy of its own. That second plan is not
+"adds only": 3 to add (the Runtime, that policy, and the replaced `AGENT_RUNTIME_ARN` write), 0 to change, 1 to
+destroy (the old trigger record of that SSM write; the parameter is overwritten, not deleted).
 
 ### 4. The Gateway has no targets yet
 The read-only vault tools need a backend: a Lambda (code to package) or an MCP server reachable from
@@ -46,19 +48,35 @@ AWS. Neither exists, and D8 limits what may be exposed. The Gateway (IAM inbound
 name and URL are fixed; the runtime reads the vault through the vector index meanwhile. Targets are a
 follow-up change with the app.
 
-### 5. Caps: the budget only warns
+### 5. Caps: the budget only warns, and AWS has no hard cap
 AWS Budgets sends mail and stops nothing, and its data lags up to a day. `bootstrap/budgets.tf` adds
-`jarvis-m7-agent-3usd` (Bedrock and AgentCore only; 50% actual, 80% forecast, 100% actual). The caps
-that bind are in code or Terraform:
+`jarvis-m7-agent-3usd` (Bedrock and AgentCore; 50% actual, 80% forecast, 100% actual). It cannot tell M7 from
+the rest: the M6 prompt router's Bedrock calls are in the same service line, so it can fire without M7.
+**$3 is an expected-spend ceiling, not one AWS enforces.** From the server the identity can start runtimes and
+call the models with no AWS-side limit (each session is bounded to 10 minutes, concurrency is not): an honest
+app keeps to the caps below, and for a compromised server only the IP pin and the session limits bound the
+damage. An AWS Budgets action that attaches a deny policy at $3 would be a backstop; it is a human bootstrap
+change and is not in this PR. The caps that bind are in code or Terraform:
 1. Runtime sessions: idle timeout 60 s and max lifetime 600 s (set here; the defaults are 900 s and 8 h).
 2. Per run (app): max model turns, `maxTokens` on every call, an 8-minute wall-clock kill.
 3. Runs (app): 3 a day, 40 a month, counted in a ledger that survives restarts.
 4. Dollars (app): token usage priced with a table in code (+25%), new work refused at $2 a month.
 5. Embeddings (app): changed notes only, one rebuild a day, 50 queries a day.
-6. IAM (here): full ARNs, one runtime, one index, two model families; `policy/bedrock_scope.rego` refuses wildcards.
+6. IAM (here): full ARNs, one runtime, one index, two model families. `policy/bedrock_scope.rego` refuses wildcards,
+   but it skips any policy document that is unknown at plan time. The model and index permissions are in documents
+   that are known, so they are checked. **The gate does not read two policies**: the runtime's gateway statement
+   (`agentcore-gateway`, one `InvokeGateway` on the gateway ARN) and, once the runtime exists, the agent's
+   `agent-runtime-invoke` (the runtime's two ARNs). Those two are reviewed by hand.
 `AGENT_BRIDGE` ships `0`.
 
-### 6. Cost (USD a month, eu-central-1, 30 runs of 5 minutes, about 2,500 vectors, a weekly rebuild)
+### 6. Accepted risk: the runtime can read the index and has public egress
+The researcher reads web pages and its role may query the vector index; the runtime has public network access
+and no egress control. A page that prompt-injects the agent could make it send index excerpts to an outside
+URL. What bounds it: the index holds only what the app's exclude list lets in (a hard rule in the app, applied
+before indexing), `excerpt` is short, the runtime role has no Put, Delete or List on the index, and the index is a
+cache of the vault, not the vault. A VPC with egress rules is the fix if this stops being acceptable.
+
+### 7. Cost (USD a month, eu-central-1, 30 runs of 5 minutes, about 2,500 vectors, a weekly rebuild)
 About **$0.7 expected, about $1.4 in a bad month**, against D7's $3:
 | Line | Expected | Bad month |
 | - | - | - |
@@ -75,5 +93,5 @@ Frankfurt (third-party and US figures, Frankfurt may be about 10% higher). The f
 tokens and CPU and replaces these guesses. Memory and Observability beyond the defaults wait until
 the first run works.
 
-### 7. Not in this change
+### 8. Not in this change
 Any `terraform apply`; the `agentbridge` service (jarvis-brain); the agent's code.

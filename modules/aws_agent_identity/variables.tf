@@ -34,7 +34,12 @@ variable "allowed_source_cidrs" {
   type        = list(string)
 }
 
-variable "vector_index_arn" {
+variable "vector_bucket_name" {
+  description = "The semantic-search vector bucket. The index ARN is built from the names, so the policy is known at plan time and the Bedrock scope check can read it."
+  type        = string
+}
+
+variable "vector_index_name" {
   description = "The semantic-search index. This identity reads and writes it."
   type        = string
 }

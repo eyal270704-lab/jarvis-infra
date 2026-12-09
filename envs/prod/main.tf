@@ -216,7 +216,8 @@ module "agentcore" {
 
   region                   = var.aws_region
   account_id               = data.aws_caller_identity.current.account_id
-  vector_index_arn         = module.vectors.index_arn
+  vector_bucket_name       = module.vectors.bucket_name
+  vector_index_name        = module.vectors.index_name
   agent_package_key        = var.agent_package_key
   agent_package_version_id = var.agent_package_version_id
 }
@@ -232,7 +233,8 @@ module "agent_identity" {
   ca_cert_pem          = module.identity.ca_cert_pem
   ca_common_name       = module.identity.ca_common_name
   allowed_source_cidrs = module.vps.source_cidrs
-  vector_index_arn     = module.vectors.index_arn
+  vector_bucket_name   = module.vectors.bucket_name
+  vector_index_name    = module.vectors.index_name
   runtime_enabled      = var.agent_package_key != ""
   runtime_arn          = module.agentcore.runtime_arn
 }

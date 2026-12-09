@@ -185,11 +185,11 @@ cn_pinned(st) if {
 	count(all_cond_values(st, ["StringLike", "StringNotEquals", "StringNotLike", "ForAnyValue:StringLike"], x509_cn_key)) == 0
 }
 
-# The only certificates a role may trust: the server's, the PC's and the PC
-# bridge's (modules/aws_vps_identity, modules/aws_pc_identity), all issued by our
-# own CA. A new identity is a reviewed change to this list, so a trust policy
+# The only certificates a role may trust: the server's, the PC's, the PC
+# bridge's and the agent bridge's (modules/aws_vps_identity, modules/aws_pc_identity,
+# modules/aws_agent_identity), all issued by our own CA. A new identity is a reviewed change to this list, so a trust policy
 # with a typo or a lookalike CN can't be applied by CI.
-allowed_x509_cns := {"jarvis-1", "jarvis-pc", "jarvis-pcbridge"}
+allowed_x509_cns := {"jarvis-1", "jarvis-pc", "jarvis-pcbridge", "jarvis-agent"}
 
 x509_issuer_key := "aws:PrincipalTag/x509Issuer/CN"
 

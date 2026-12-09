@@ -1,6 +1,6 @@
 # The contract between the server and jarvis-brain
 
-The one shared contract for M2 (ADR 0003), M3 (ADR 0004), M4 (ADR 0005) and M5 (ADR 0006). jarvis-brain's `dashboard/DEPLOY.md` links
+The one shared contract for M2 (ADR 0003), M3 (ADR 0004), M4 (ADR 0005), M5 (ADR 0006) and M7 (ADR 0007). jarvis-brain's `dashboard/DEPLOY.md` links
 here instead of repeating it. A change on either side is a PR that edits this file first.
 
 ## The contract
@@ -60,6 +60,16 @@ still reading `placeholder...` counts as unset and is left out of its file.
 | `env/pcbridge/PC_QUEUE_URL` | `${ENV_DIR}/pcbridge.env` | `pcbridge`: URL of the queue `jarvis-pc-jobs`. Written by the apply |
 | `env/pcbridge/PC_MEDIA_BUCKET` | `${ENV_DIR}/pcbridge.env` | `pcbridge`: bucket `jarvis-media-<account>`. Written by the apply |
 | `env/pcbridge/PC_BRIDGE` | `${ENV_DIR}/pcbridge.env` | `pcbridge`; runtime switch, created as `0` (idle), set to `1` after the PC worker is installed. Set by hand |
+| `env/agent/AGENT_CERT_B64` | `${ENV_DIR}/agent.env` | `agentbridge` only: its Roles Anywhere certificate, PEM base64 on one line (public). Written by the `envs/prod` apply, renewed with it |
+| `env/agent/AGENT_KEY_B64` | `${ENV_DIR}/agent.env` | `agentbridge` only: its private key, PEM base64 on one line. Written by the `envs/prod` apply |
+| `env/agent/AGENT_ANCHOR_ARN` | `${ENV_DIR}/agent.env` | `agentbridge`: trust anchor ARN for `aws_signing_helper` (not secret). Written by the apply |
+| `env/agent/AGENT_PROFILE_ARN` | `${ENV_DIR}/agent.env` | `agentbridge`: Roles Anywhere profile `jarvis-agent` (not secret). Written by the apply |
+| `env/agent/AGENT_ROLE_ARN` | `${ENV_DIR}/agent.env` | `agentbridge`: role `jarvis-infra-jarvis-agent` (not secret). Written by the apply |
+| `env/agent/AGENT_RUNTIME_ARN` | `${ENV_DIR}/agent.env` | `agentbridge`: ARN of the AgentCore Runtime `jarvis_researcher`. A placeholder (read as unset) until `AGENT_PACKAGE_KEY` is set |
+| `env/agent/AGENT_GATEWAY_URL` | `${ENV_DIR}/agent.env` | `agentbridge`: URL of the AgentCore Gateway `jarvis-vault`. Written by the apply |
+| `env/agent/AGENT_VECTOR_BUCKET` | `${ENV_DIR}/agent.env` | `agentbridge`: S3 Vectors bucket `jarvis-vault-vectors`. Written by the apply |
+| `env/agent/AGENT_VECTOR_INDEX` | `${ENV_DIR}/agent.env` | `agentbridge`: S3 Vectors index `vault-notes`. Written by the apply |
+| `env/agent/AGENT_BRIDGE` | `${ENV_DIR}/agent.env` | `agentbridge`; runtime switch, created as `0` (idle), set to `1` after the first paid run is quoted and approved. Set by hand |
 | `host/deploy_key` | `${SECRETS_DIR}/deploy_key` | git on the host; autosave through a compose `secrets:` entry |
 | `host/tunnel_token` | `/etc/cloudflared/tunnel.env` | cloudflared only |
 | `host/client_cert` | `/etc/jarvis/pki/client.crt` | Roles Anywhere renewals only |
@@ -182,6 +192,36 @@ by it, only presigned URLs. Prefixes: `ig/` 1 day, `renders/` 14 days, `backup/`
 Presigned URLs from role credentials die with the role session, so a push links to the
 dashboard (`/media/<id>`, behind Access), and every tap gets a fresh 1-hour URL from the
 bridge. Only Instagram images are signed by the PC itself (15 minutes, fetched once).
+
+## Agent bridge (M7, stages 7.4 and 7.5)
+Research runs on AgentCore and semantic search on S3 Vectors. Why this credential path and
+what was rejected: ADR 0007. AWS side: `modules/aws_agent_identity`, `modules/aws_agentcore`,
+`modules/aws_s3_vectors`.
+
+| Item | Contract |
+| - | - |
+| Service / network | `agentbridge`, own egress-only network **`agentbridge`** (never `ntfy`, `wa`, `claude`, `pcbridge` or `default`) |
+| Run as | `10001`, read-only root, `cap_drop: ALL`, `no-new-privileges`, `init`, `mem_limit: 256m` |
+| Env | `env_file: ${ENV_DIR}/agent.env` only (`required: false`). Never another env file, the deploy key or the Docker socket. No Claude container holds these credentials: a session writes a request file, the bridge validates it and calls AWS |
+| AWS | `aws_signing_helper credential-process` with `AGENT_CERT_B64`, `AGENT_KEY_B64`, `AGENT_ANCHOR_ARN`, `AGENT_PROFILE_ARN`, `AGENT_ROLE_ARN`; region `eu-central-1` is a constant in the compose file. 1-hour sessions |
+| Identity | Roles Anywhere certificate CN `jarvis-agent`, profile `jarvis-agent`, role `jarvis-infra-jarvis-agent`, same CA and trust anchor as the server |
+| Allowed | `bedrock:InvokeModel` and `InvokeModelWithResponseStream` on Nova Lite (the `eu.amazon.nova-lite-v1:0` profile and its models) and Titan Text Embeddings V2; `bedrock-agentcore:InvokeAgentRuntime` and `StopRuntimeSession` on the one runtime (once it exists); `s3vectors:PutVectors`, `GetVectors`, `QueryVectors`, `ListVectors`, `DeleteVectors`, `GetIndex` on the one index |
+| Network pin | every call denied off the server's IPs (as for `jarvis-1`) |
+| Nothing else | no SSM, no other S3, no IAM, no Lambda, no other model |
+| Switch | `AGENT_BRIDGE=0`: the container idles and keeps its heartbeat. `1`: it works. Rollback is `0`, then `jarvis-secrets` and `jarvis-deploy`; to cut it off from AWS, disable the Roles Anywhere profile `jarvis-agent` |
+
+Fixed names the app can rely on (not secret): region `eu-central-1`; AgentCore Runtime
+`jarvis_researcher` (endpoint `DEFAULT`); Gateway `jarvis-vault`; vector bucket
+`jarvis-vault-vectors`, index `vault-notes` (float32, 1024 dimensions, cosine; vector key =
+note path; metadata `path`, and `excerpt` which is not filterable); model `eu.amazon.nova-lite-v1:0`
+(passed to the runtime as `MODEL_ID`, with `GATEWAY_URL`); embeddings `amazon.titan-embed-text-v2:0`.
+
+The runtime's sessions end after 60 s idle and 10 minutes in all (the AWS defaults are 15
+minutes and 8 hours). These are cost caps, not the only ones: runs a day, tokens and a dollar
+ledger are the app's (ADR 0007). The runtime runs as its own execution role (logs, Nova Lite,
+Titan V2, the gateway, read-only on the index); it exists only once the app's code zip is named
+(`AGENT_PACKAGE_KEY`), so the first apply makes the identity, the gateway, the index and the zip bucket.
+The Gateway has no targets yet: what serves the read-only vault tools is for the app to decide.
 
 ## Ports
 Publish on loopback; cloudflared on the host is the only client.

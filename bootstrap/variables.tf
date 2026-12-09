@@ -32,6 +32,12 @@ variable "budget_limits_usd" {
   }
 }
 
+variable "agent_budget_usd" {
+  description = "Monthly limit of the M7 budget (Bedrock and AgentCore only). Warns by mail at 50% actual, 80% forecast and 100% actual; stops nothing."
+  type        = number
+  default     = 3
+}
+
 variable "app_parameters" {
   description = "SSM parameters under /jarvis/app/ (name => what it is). host/* is for the server itself; env/<group>/<NAME> becomes NAME in /run/jarvis/env/<group>.env for Docker Compose."
   type        = map(string)
@@ -61,6 +67,16 @@ variable "app_parameters" {
     "env/pcbridge/PC_QUEUE_URL"          = "URL of the PC job queue (jarvis-pc-jobs). Written by the envs/prod apply, not by hand."
     "env/pcbridge/PC_MEDIA_BUCKET"       = "Name of the media bucket (jarvis-media-<account>). Written by the envs/prod apply, not by hand."
     "env/pcbridge/PC_BRIDGE"             = "1 = the pcbridge container sends PC jobs and serves download links, 0 = it idles. Created as 0; set 1 after the PC worker is installed (M5)."
+    "env/agent/AGENT_CERT_B64"           = "agentbridge's Roles Anywhere certificate, PEM base64 on one line (public). Written by the envs/prod apply, not by hand."
+    "env/agent/AGENT_KEY_B64"            = "agentbridge's Roles Anywhere private key, PEM base64 on one line. Written by the envs/prod apply, not by hand. Own file: only the agentbridge container sees it."
+    "env/agent/AGENT_ANCHOR_ARN"         = "Roles Anywhere trust anchor ARN the agentbridge signs in against. Written by the envs/prod apply, not by hand."
+    "env/agent/AGENT_PROFILE_ARN"        = "Roles Anywhere profile ARN of the agentbridge (jarvis-agent). Written by the envs/prod apply, not by hand."
+    "env/agent/AGENT_ROLE_ARN"           = "ARN of the agentbridge's role (jarvis-infra-jarvis-agent). Written by the envs/prod apply, not by hand."
+    "env/agent/AGENT_RUNTIME_ARN"        = "ARN of the researcher's AgentCore Runtime. Written by the envs/prod apply; stays a placeholder until the repo variable AGENT_PACKAGE_KEY names the code zip."
+    "env/agent/AGENT_GATEWAY_URL"        = "URL of the AgentCore Gateway jarvis-vault. Written by the envs/prod apply, not by hand."
+    "env/agent/AGENT_VECTOR_BUCKET"      = "Name of the S3 Vectors bucket (jarvis-vault-vectors). Written by the envs/prod apply, not by hand."
+    "env/agent/AGENT_VECTOR_INDEX"       = "Name of the S3 Vectors index (vault-notes). Written by the envs/prod apply, not by hand."
+    "env/agent/AGENT_BRIDGE"             = "1 = the agentbridge container runs research jobs and semantic search, 0 = it idles. Created as 0; set 1 by hand after the first paid run is quoted and approved (M7)."
   }
 
   validation {

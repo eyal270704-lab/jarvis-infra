@@ -81,21 +81,31 @@ sync_repo() {
   release_git_lock
 }
 
-# Record the outcome of a deploy for the app (read-only for everyone else): $1 is
-# ok, refused or failed; $2 a short reason. `at` moves only when the outcome changes,
-# so the same refusal, retried every hour, is one alert and not one an hour. Written
-# as the app user, atomically; never fails the deploy.
+# Record the outcome of a deploy for the app: $1 is ok, refused or failed; $2 a short
+# reason. Written as the app user, atomically; never fails the deploy. The containers
+# can write this file too, so it is a signal, not proof.
+#   `sha` is the last commit that touched the deployed paths, not HEAD: HEAD moves with
+#   every vault autosave, and the alert is keyed on sha + at.
+#   `at` moves only when result, message or sha change, so the same refusal, retried
+#   every hour, is one alert and not one an hour.
+# Root never reads or writes the file itself (a container could swap it for a FIFO):
+# every touch goes through as_app, with a timeout, on a name made by mktemp.
 write_status() {
-  local dir="$APP_DIR/.jarvis" msg sha head cur
+  local dir="$APP_DIR/.jarvis" msg sha head cur="" tmp
   # Only plain characters survive, so the JSON below needs no escaping.
   msg=$(tr -c 'A-Za-z0-9 .,:;_/()=-' ' ' <<<"${2:0:300}")
-  sha=$(as_app git -C "$APP_DIR" rev-parse --short=12 HEAD 2>/dev/null) || sha="?"
-  head="{\"result\":\"$1\",\"message\":\"${msg%% }\",\"sha\":\"$sha\""
-  cur=$(cat "$dir/deploy.json" 2>/dev/null || true)
+  # shellcheck disable=SC2086 # WATCH_PATHS is a space-separated list of paths
+  sha=$(as_app git -C "$APP_DIR" log -1 --format=%h -- $WATCH_PATHS "$COMPOSE_FILE" 2>/dev/null) || sha=""
+  head="{\"result\":\"$1\",\"message\":\"${msg%% }\",\"sha\":\"${sha:-?}\""
+  [ -f "$dir/deploy.json" ] && cur=$(as_app timeout 2 head -c 2000 "$dir/deploy.json" 2>/dev/null)
   [[ "$cur" == "$head",* ]] && return 0
   as_app mkdir -p "$dir" || return 0
-  printf '%s,"at":"%s"}\n' "$head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" | as_app tee "$dir/.deploy.json.tmp" >/dev/null \
-    && as_app mv -f "$dir/.deploy.json.tmp" "$dir/deploy.json"
+  tmp=$(as_app mktemp "$dir/.deploy.XXXXXX") || return 0
+  if printf '%s,"at":"%s"}\n' "$head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" | as_app tee "$tmp" >/dev/null \
+    && as_app chmod 0644 "$tmp" && as_app mv -f "$tmp" "$dir/deploy.json"; then
+    return 0
+  fi
+  as_app rm -f "$tmp"
   return 0
 }
 
@@ -180,6 +190,9 @@ deploy() {
   tree=$(as_app git -C "$APP_DIR" ls-tree HEAD -- $WATCH_PATHS "$COMPOSE_FILE" | sha256sum | cut -d' ' -f1)
   fp="$tree $(cat /run/jarvis/secrets.sha256 2>/dev/null) $(sha256sum <"$COMPOSE_ENV" | cut -d' ' -f1)"
   if [ "$fp" = "$(cat "$STATE/deployed" 2>/dev/null)" ]; then
+    # Already running: also true after a fix by revert, so clear an old refusal. No
+    # write when nothing changed.
+    write_status ok ""
     return 0
   fi
   if [ "$fp" = "$(cat "$STATE/failed" 2>/dev/null)" ] && [ -z "$(find "$STATE/failed" -mmin +60 2>/dev/null)" ]; then

@@ -13,6 +13,9 @@
 #      docker compose up -d --build from it when the watched paths, the secrets or the
 #      compose settings changed since the last successful deploy. A failed
 #      deploy is retried when something changes, or after an hour.
+#   5. Say how it went in $APP_DIR/.jarvis/deploy.json ({result: ok|refused|failed,
+#      message, sha, at}), so a refused or failed deploy shows in vps-status and on
+#      the phone instead of "not present yet" (jarvis-brain scripts/vpsstatus.py).
 set -uo pipefail
 
 # shellcheck source=/dev/null
@@ -76,6 +79,34 @@ sync_repo() {
     fi
   fi
   release_git_lock
+}
+
+# Record the outcome of a deploy for the app: $1 is ok, refused or failed; $2 a short
+# reason. Written as the app user, atomically; never fails the deploy. The containers
+# can write this file too, so it is a signal, not proof.
+#   `sha` is the last commit that touched the deployed paths, not HEAD: HEAD moves with
+#   every vault autosave, and the alert is keyed on sha + at.
+#   `at` moves only when result, message or sha change, so the same refusal, retried
+#   every hour, is one alert and not one an hour.
+# Root never reads or writes the file itself (a container could swap it for a FIFO):
+# every touch goes through as_app, with a timeout, on a name made by mktemp.
+write_status() {
+  local dir="$APP_DIR/.jarvis" msg sha head cur="" tmp
+  # Only plain characters survive, so the JSON below needs no escaping.
+  msg=$(tr -c 'A-Za-z0-9 .,:;_/()=-' ' ' <<<"${2:0:300}")
+  # shellcheck disable=SC2086 # WATCH_PATHS is a space-separated list of paths
+  sha=$(as_app git -C "$APP_DIR" log -1 --format=%h -- $WATCH_PATHS "$COMPOSE_FILE" 2>/dev/null) || sha=""
+  head="{\"result\":\"$1\",\"message\":\"${msg%% }\",\"sha\":\"${sha:-?}\""
+  [ -f "$dir/deploy.json" ] && cur=$(as_app timeout 2 head -c 2000 "$dir/deploy.json" 2>/dev/null)
+  [[ "$cur" == "$head",* ]] && return 0
+  as_app mkdir -p "$dir" || return 0
+  tmp=$(as_app mktemp "$dir/.deploy.XXXXXX") || return 0
+  if printf '%s,"at":"%s"}\n' "$head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" | as_app tee "$tmp" >/dev/null \
+    && as_app chmod 0644 "$tmp" && as_app mv -f "$tmp" "$dir/deploy.json"; then
+    return 0
+  fi
+  as_app rm -f "$tmp"
+  return 0
 }
 
 # Anything that would let a container reach the metadata service as root, or
@@ -159,6 +190,9 @@ deploy() {
   tree=$(as_app git -C "$APP_DIR" ls-tree HEAD -- $WATCH_PATHS "$COMPOSE_FILE" | sha256sum | cut -d' ' -f1)
   fp="$tree $(cat /run/jarvis/secrets.sha256 2>/dev/null) $(sha256sum <"$COMPOSE_ENV" | cut -d' ' -f1)"
   if [ "$fp" = "$(cat "$STATE/deployed" 2>/dev/null)" ]; then
+    # Already running: also true after a fix by revert, so clear an old refusal. No
+    # write when nothing changed.
+    write_status ok ""
     return 0
   fi
   if [ "$fp" = "$(cat "$STATE/failed" 2>/dev/null)" ] && [ -z "$(find "$STATE/failed" -mmin +60 2>/dev/null)" ]; then
@@ -171,6 +205,7 @@ deploy() {
   # stderr to $err, the rendered config to the file
   if ! err=$("${source[@]}" config --format json 2>&1 >"$RENDERED"); then
     log "compose config is invalid: $err"
+    write_status failed "compose config is invalid: $err"
     echo "$fp" >"$STATE/failed"
     return 1
   fi
@@ -180,6 +215,7 @@ deploy() {
   if ! cfg=$("${compose[@]}" config --format json 2>"$RENDER_DIR/readback.err") \
     || ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$cfg"; then
     log "the rendered compose config doesn't read back as JSON: $(cat "$RENDER_DIR/readback.err")"
+    write_status failed "the rendered compose config doesn't read back as JSON"
     echo "$fp" >"$STATE/failed"
     return 1
   fi
@@ -190,6 +226,7 @@ deploy() {
   if [ -n "$bad" ]; then
     log "refusing to deploy, unsafe settings:"
     while IFS= read -r line; do log "  $line"; done <<<"$bad"
+    write_status refused "unsafe settings: $(tr '\n' ';' <<<"$bad")"
     echo "$fp" >"$STATE/failed"
     return 1
   fi
@@ -198,8 +235,10 @@ deploy() {
   if "${compose[@]}" up -d --build --remove-orphans; then
     echo "$fp" >"$STATE/deployed"
     rm -f "$STATE/failed"
+    write_status ok ""
     log "deployed"
   else
+    write_status failed "docker compose up failed"
     echo "$fp" >"$STATE/failed"
     log "deploy failed; retried on the next change, or in an hour"
     return 1

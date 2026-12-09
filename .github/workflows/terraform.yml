@@ -112,8 +112,10 @@ jobs:
       - name: server scripts (shellcheck, python syntax)
         run: |
           command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck
-          shellcheck modules/hetzner_vps/files/*.sh
+          shellcheck modules/hetzner_vps/files/*.sh modules/hetzner_vps/tests/*.sh
           python3 -m py_compile modules/hetzner_vps/files/*.py
+      - name: jarvis-deploy writes its outcome (deploy.json)
+        run: bash modules/hetzner_vps/tests/deploy_status_test.sh
 
   plan:
     if: github.event_name == 'pull_request'

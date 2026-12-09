@@ -13,6 +13,9 @@
 #      docker compose up -d --build from it when the watched paths, the secrets or the
 #      compose settings changed since the last successful deploy. A failed
 #      deploy is retried when something changes, or after an hour.
+#   5. Say how it went in $APP_DIR/.jarvis/deploy.json ({result: ok|refused|failed,
+#      message, sha, at}), so a refused or failed deploy shows in vps-status and on
+#      the phone instead of "not present yet" (jarvis-brain scripts/vpsstatus.py).
 set -uo pipefail
 
 # shellcheck source=/dev/null
@@ -76,6 +79,24 @@ sync_repo() {
     fi
   fi
   release_git_lock
+}
+
+# Record the outcome of a deploy for the app (read-only for everyone else): $1 is
+# ok, refused or failed; $2 a short reason. `at` moves only when the outcome changes,
+# so the same refusal, retried every hour, is one alert and not one an hour. Written
+# as the app user, atomically; never fails the deploy.
+write_status() {
+  local dir="$APP_DIR/.jarvis" msg sha head cur
+  # Only plain characters survive, so the JSON below needs no escaping.
+  msg=$(tr -c 'A-Za-z0-9 .,:;_/()=-' ' ' <<<"${2:0:300}")
+  sha=$(as_app git -C "$APP_DIR" rev-parse --short=12 HEAD 2>/dev/null) || sha="?"
+  head="{\"result\":\"$1\",\"message\":\"${msg%% }\",\"sha\":\"$sha\""
+  cur=$(cat "$dir/deploy.json" 2>/dev/null || true)
+  [[ "$cur" == "$head",* ]] && return 0
+  as_app mkdir -p "$dir" || return 0
+  printf '%s,"at":"%s"}\n' "$head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" | as_app tee "$dir/.deploy.json.tmp" >/dev/null \
+    && as_app mv -f "$dir/.deploy.json.tmp" "$dir/deploy.json"
+  return 0
 }
 
 # Anything that would let a container reach the metadata service as root, or
@@ -171,6 +192,7 @@ deploy() {
   # stderr to $err, the rendered config to the file
   if ! err=$("${source[@]}" config --format json 2>&1 >"$RENDERED"); then
     log "compose config is invalid: $err"
+    write_status failed "compose config is invalid: $err"
     echo "$fp" >"$STATE/failed"
     return 1
   fi
@@ -180,6 +202,7 @@ deploy() {
   if ! cfg=$("${compose[@]}" config --format json 2>"$RENDER_DIR/readback.err") \
     || ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$cfg"; then
     log "the rendered compose config doesn't read back as JSON: $(cat "$RENDER_DIR/readback.err")"
+    write_status failed "the rendered compose config doesn't read back as JSON"
     echo "$fp" >"$STATE/failed"
     return 1
   fi
@@ -190,6 +213,7 @@ deploy() {
   if [ -n "$bad" ]; then
     log "refusing to deploy, unsafe settings:"
     while IFS= read -r line; do log "  $line"; done <<<"$bad"
+    write_status refused "unsafe settings: $(tr '\n' ';' <<<"$bad")"
     echo "$fp" >"$STATE/failed"
     return 1
   fi
@@ -198,8 +222,10 @@ deploy() {
   if "${compose[@]}" up -d --build --remove-orphans; then
     echo "$fp" >"$STATE/deployed"
     rm -f "$STATE/failed"
+    write_status ok ""
     log "deployed"
   else
+    write_status failed "docker compose up failed"
     echo "$fp" >"$STATE/failed"
     log "deploy failed; retried on the next change, or in an hour"
     return 1

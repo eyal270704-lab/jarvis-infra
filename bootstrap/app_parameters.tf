@@ -23,6 +23,7 @@ locals {
     "env/wa/WA_PILL_SEND"         = "0"
     "env/claude-rc/JARVIS_RC"     = "0"
     "env/pcbridge/PC_BRIDGE"      = "0"
+    "env/agent/AGENT_BRIDGE"      = "0"
   }
 }
 

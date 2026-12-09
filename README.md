@@ -18,7 +18,7 @@ The always-on budget is $5–10 a month.
 ## Layout
 ```
 bootstrap/   human-applied: S3 state bucket, GitHub OIDC roles, budgets, CloudTrail, the SSM parameters
-modules/     hetzner_vps, cloudflare_edge, aws_vps_identity, aws_media, aws_queue, aws_pc_identity, aws_bedrock_invoke, ssm_put_value (later: aws_watchdog, aws_agentcore)
+modules/     hetzner_vps, cloudflare_edge, aws_vps_identity, aws_media, aws_queue, aws_pc_identity, aws_bedrock_invoke, aws_s3_vectors, aws_agentcore, aws_agent_identity, ssm_put_value (later: aws_watchdog)
 envs/prod/   the live stack, composed from modules
 docs/adr/    architecture decision records
 docs/app-contract.md   what the server gives the app (jarvis-brain) and expects back
@@ -34,10 +34,10 @@ The app and its `deploy/compose.yaml` live in jarvis-brain; the server pulls and
 - **No long-lived cloud keys.**
   - Humans use IAM Identity Center (`aws sso login`).
   - CI uses GitHub OIDC.
-  - The VPS, the PC edge worker and the pcbridge container use IAM Roles Anywhere (one CA; the PC's key is made on the PC and never reaches Terraform).
+  - The VPS, the PC edge worker, the pcbridge container and the agentbridge container use IAM Roles Anywhere (one CA; the PC's key is made on the PC and never reaches Terraform).
 - State lives in S3 with native locking (`use_lockfile`).
 - Changes go through a PR: fmt, validate, tflint, trivy and `plan` on the PR, then `apply` on merge behind an environment approval.
-- Every plan passes a policy check (`policy/`, conftest): no IAM role may trust the GitHub OIDC provider unless `sub` is pinned to exact values for this repo; a role trusting Roles Anywhere must pin the issuer and one certificate CN from an allowlist (`jarvis-1`, `jarvis-pc`, `jarvis-pcbridge`); only allowlisted providers and IAM types, and nothing that creates principals behind Terraform's back (CloudFormation, Cloud Control). Every S3 bucket must block public access and have ACLs disabled (`policy/s3_private.rego`, with a failing fixture in CI). A policy that allows Bedrock must name its actions and full resource ARNs, never a wildcard, and no AWS-managed policy is attached (`policy/bedrock_scope.rego`).
+- Every plan passes a policy check (`policy/`, conftest): no IAM role may trust the GitHub OIDC provider unless `sub` is pinned to exact values for this repo; a role trusting Roles Anywhere must pin the issuer and one certificate CN from an allowlist (`jarvis-1`, `jarvis-pc`, `jarvis-pcbridge`, `jarvis-agent`); only allowlisted providers and IAM types, and nothing that creates principals behind Terraform's back (CloudFormation, Cloud Control). Every S3 bucket must block public access and have ACLs disabled (`policy/s3_private.rego`, with a failing fixture in CI). A policy that allows Bedrock must name its actions and full resource ARNs, never a wildcard, and no AWS-managed policy is attached (`policy/bedrock_scope.rego`).
 - The server deploys itself: a timer pulls jarvis-brain and runs `docker compose up -d --build`. Nothing connects in.
 
 ## Setup (once, before the first plan)
@@ -205,6 +205,28 @@ The read-write tokens are never in GitHub: the `prod` apply job reads them from 
    fetch it as in 6 and run `certreq -accept` again, no new key.
 
    **No ntfy token for the PC** (Q-185): the server side sends the pushes.
+
+9. **M7, the AgentCore researcher and semantic search** (ADR 0007; the contract is in
+   `docs/app-contract.md`). This PR changes bootstrap: order is bootstrap apply, then merge,
+   then prod apply. Steps 1 to 3 are yours (tier 3); nothing here spends money until step 6.
+   1. **Bootstrap:** apply it. It creates the ten `env/agent/*` parameters as placeholders
+      (`AGENT_BRIDGE` as `0`) and the budget `jarvis-m7-agent-3usd` (mail only: it warns, it does
+      not stop spend). Expect **11 to add, 0 to change, 0 to destroy**.
+   2. **Merge this PR and approve the prod apply.** The plan must be **adds only, 0 to change,
+      0 to destroy**: the vector bucket and index, the code bucket (7 resources), the gateway and its
+      two roles, the agentbridge certificate, key, role, policy and profile, and nine `terraform_data`
+      writes to SSM (28 adds in all). The server is not touched. There is no Runtime yet.
+   3. **Later, when the app has built the researcher's zip:** `aws s3 cp` it to the code bucket
+      (`agent_package_bucket` output), then set the repo variables and run the workflow by hand on `main`:
+      ```powershell
+      gh variable set AGENT_PACKAGE_KEY --repo eyal270704-lab/jarvis-infra --body "<key of the zip>"
+      gh workflow run terraform --repo eyal270704-lab/jarvis-infra --ref main
+      ```
+      The plan must be adds only: the Runtime, and one statement more on the agent's role. Approve it.
+   4. **Merge the app PR** (jarvis-brain): the deploy timer starts `agentbridge` idle (`AGENT_BRIDGE=0`).
+   5. **Switch on:** `put-parameter` `/jarvis/app/env/agent/AGENT_BRIDGE` to `1`, then `jarvis-secrets` and
+      `jarvis-deploy` on the server. The first paid run is quoted to you first.
+   6. **Rollback:** `AGENT_BRIDGE=0`, or disable the Roles Anywhere profile `jarvis-agent`.
 
 **Rebuilding the server** loses two things, a WhatsApp relink **and a Claude login**: the workflow with `replace_server`, or
 `terraform apply -replace=module.vps.hcloud_server.this`. The `wa-auth` and `claude-home` volumes go with the

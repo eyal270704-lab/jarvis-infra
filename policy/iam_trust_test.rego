@@ -250,6 +250,14 @@ test_rolesanywhere_bridge_cn_passes if {
 	count(deny) == 0 with input as role(ra_cn("jarvis-pcbridge"))
 }
 
+test_rolesanywhere_agent_cn_passes if {
+	count(deny) == 0 with input as role(ra_cn("jarvis-agent"))
+}
+
+test_rolesanywhere_agent_lookalike_cn_fails if {
+	count(deny) == 1 with input as role(ra_cn("jarvis-agents"))
+}
+
 test_rolesanywhere_wrong_cn_fails if {
 	# exact and pinned, but not one of ours (a typo, or a stranger's certificate)
 	count(deny) == 1 with input as role(ra_cn("jarvis-pcc"))

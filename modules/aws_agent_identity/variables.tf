@@ -1,0 +1,58 @@
+variable "region" {
+  description = "AWS region of Roles Anywhere, the models, AgentCore and the vector index."
+  type        = string
+
+  validation {
+    condition     = var.region == "eu-central-1"
+    error_message = "The model destination regions in this module are those of the EU profiles called from eu-central-1."
+  }
+}
+
+variable "account_id" {
+  description = "AWS account id (known at plan time, so the trust policy stays static)."
+  type        = string
+}
+
+variable "ca_private_key_pem" {
+  description = "Private key of the Roles Anywhere CA (module.identity). Signs the agent bridge's certificate."
+  type        = string
+  sensitive   = true
+}
+
+variable "ca_cert_pem" {
+  description = "Certificate of that CA (public)."
+  type        = string
+}
+
+variable "ca_common_name" {
+  description = "The CA's CN. The trust policy pins it as the certificate issuer."
+  type        = string
+}
+
+variable "allowed_source_cidrs" {
+  description = "The server's IPv4/32 and IPv6/64. Every call from this identity is denied from anywhere else."
+  type        = list(string)
+}
+
+variable "vector_index_arn" {
+  description = "The semantic-search index. This identity reads and writes it."
+  type        = string
+}
+
+variable "runtime_enabled" {
+  description = "True once the runtime exists. Separate from runtime_arn because the ARN is unknown at plan time and a statement can't be switched on an unknown value."
+  type        = bool
+  default     = false
+}
+
+variable "runtime_arn" {
+  description = "The researcher's AgentCore Runtime. Used only when runtime_enabled."
+  type        = string
+  default     = null
+}
+
+variable "client_cert_validity_hours" {
+  description = "Lifetime of the certificate. Renewed 30 days early (the plan then shows it replaced)."
+  type        = number
+  default     = 8760 # 1 year
+}

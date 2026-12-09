@@ -203,3 +203,123 @@ module "bedrock" {
     pc  = module.pc_identity.pc_role_name
   }
 }
+
+# M7 stages 7.4 and 7.5 (docs/adr/0007): the vault's semantic-search index, the
+# AgentCore researcher, and the one identity that may use them. Spend is capped in
+# the app; the budget alert is in bootstrap and only warns.
+module "vectors" {
+  source = "../../modules/aws_s3_vectors"
+}
+
+module "agentcore" {
+  source = "../../modules/aws_agentcore"
+
+  region                   = var.aws_region
+  account_id               = data.aws_caller_identity.current.account_id
+  vector_index_arn         = module.vectors.index_arn
+  agent_package_key        = var.agent_package_key
+  agent_package_version_id = var.agent_package_version_id
+}
+
+# One more certificate under the same CA, for the agentbridge container. Pinned like
+# the server's role: nothing it holds works off the server's IPs.
+module "agent_identity" {
+  source = "../../modules/aws_agent_identity"
+
+  region               = var.aws_region
+  account_id           = data.aws_caller_identity.current.account_id
+  ca_private_key_pem   = module.identity.ca_private_key_pem
+  ca_cert_pem          = module.identity.ca_cert_pem
+  ca_common_name       = module.identity.ca_common_name
+  allowed_source_cidrs = module.vps.source_cidrs
+  vector_index_arn     = module.vectors.index_arn
+  runtime_enabled      = var.agent_package_key != ""
+  runtime_arn          = module.agentcore.runtime_arn
+}
+
+# The agent env group (env/agent/*: one file on the server, seen only by the
+# agentbridge container). Bootstrap created the names; these are written here, as for
+# pcbridge. AGENT_BRIDGE (the on/off switch) is set by hand.
+
+module "agent_cert_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/agent/AGENT_CERT_B64"
+  value       = module.agent_identity.cert_b64
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "agent_key_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/agent/AGENT_KEY_B64"
+  value       = module.agent_identity.key_b64
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "agent_anchor_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/agent/AGENT_ANCHOR_ARN"
+  value       = module.identity.trust_anchor_arn
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "agent_profile_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/agent/AGENT_PROFILE_ARN"
+  value       = module.agent_identity.profile_arn
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "agent_role_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/agent/AGENT_ROLE_ARN"
+  value       = module.agent_identity.role_arn
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+# Until the app's code zip is named (AGENT_PACKAGE_KEY) there is no runtime: the
+# parameter keeps a placeholder, which the server reads as "unset".
+module "agent_runtime_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/agent/AGENT_RUNTIME_ARN"
+  value       = coalesce(module.agentcore.runtime_arn, "placeholder: no runtime yet, set the repo variable AGENT_PACKAGE_KEY")
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "agent_gateway_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/agent/AGENT_GATEWAY_URL"
+  value       = module.agentcore.gateway_url
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "agent_vector_bucket_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/agent/AGENT_VECTOR_BUCKET"
+  value       = module.vectors.bucket_name
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "agent_vector_index_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "${local.ssm_prefix}/env/agent/AGENT_VECTOR_INDEX"
+  value       = module.vectors.index_name
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}

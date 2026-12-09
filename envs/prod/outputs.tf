@@ -49,3 +49,34 @@ output "pc_client_cert_pem" {
   description = "The PC's certificate (public), signed from pc_csr_pem; null until a CSR is given."
   value       = module.pc_identity.pc_client_cert_pem
 }
+
+# M7 (docs/adr/0007). None of it is secret.
+output "agent_role_arn" {
+  value = module.agent_identity.role_arn
+}
+
+output "agent_profile_arn" {
+  value = module.agent_identity.profile_arn
+}
+
+output "agent_package_bucket" {
+  description = "Where the researcher's code zip goes (aws s3 cp)."
+  value       = module.agentcore.package_bucket
+}
+
+output "agent_runtime_arn" {
+  description = "null until AGENT_PACKAGE_KEY is set."
+  value       = module.agentcore.runtime_arn
+}
+
+output "agent_gateway_url" {
+  value = module.agentcore.gateway_url
+}
+
+output "agent_vector_bucket" {
+  value = module.vectors.bucket_name
+}
+
+output "agent_vector_index" {
+  value = module.vectors.index_name
+}

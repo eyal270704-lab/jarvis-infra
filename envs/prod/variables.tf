@@ -55,3 +55,15 @@ variable "pc_csr_pem" {
   type        = string
   default     = ""
 }
+
+variable "agent_package_key" {
+  description = "Key (in the package bucket) of the researcher's code zip, uploaded by the owner once the app has built it. Repo variable AGENT_PACKAGE_KEY in CI (TF_VAR_agent_package_key), terraform.tfvars locally. Empty = the AgentCore Runtime is not created yet; the gateway, the identity and the index are."
+  type        = string
+  default     = ""
+}
+
+variable "agent_package_version_id" {
+  description = "S3 version id of that zip. Repo variable AGENT_PACKAGE_VERSION_ID in CI. Empty = the latest version at create time."
+  type        = string
+  default     = ""
+}

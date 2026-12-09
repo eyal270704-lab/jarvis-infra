@@ -6,6 +6,7 @@ These resources are created once. Every other stack depends on them:
   - `jarvis-infra-ci-plan`: read-only, used for plans on PRs
   - `jarvis-infra-ci-apply`: only for jobs in the `prod` environment, which needs a manual approval
 - three monthly cost budgets ($3, $6, $10) that email at 80% of the forecast and at 100% of actual spend
+- a fourth budget for the M7 services only (Bedrock and AgentCore, $3): it emails at 50% and 100% of actual spend and 80% of the forecast. Like the others it only warns; it stops nothing (docs/adr/0007).
 - a multi-region CloudTrail trail (log file validation on) into its own private bucket, kept one year. It lives here so CI can't change or silence it.
 
 ## Chicken and egg

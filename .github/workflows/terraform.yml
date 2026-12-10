@@ -146,8 +146,10 @@ jobs:
           terraform_wrapper: false
       - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
-          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          # A secret of the same name wins: inputs are printed before the account-id mask starts.
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN || vars.AWS_PLAN_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
       - name: install conftest (checksum-verified)
         run: |
           f="conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz"
@@ -205,8 +207,10 @@ jobs:
           terraform_wrapper: false
       - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
-          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          # A secret of the same name wins: inputs are printed before the account-id mask starts.
+          role-to-assume: ${{ secrets.AWS_APPLY_ROLE_ARN || vars.AWS_APPLY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
       - name: PC certificate request is for CN=jarvis-pc only
         env:
           PC_CSR_PEM: ${{ vars.PC_CSR_PEM }}

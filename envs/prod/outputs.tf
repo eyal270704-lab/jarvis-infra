@@ -15,7 +15,8 @@ output "vps_role_arn" {
 }
 
 output "server_ipv4" {
-  value = module.vps.ipv4
+  value     = module.vps.ipv4
+  sensitive = true # public repo, public Actions logs; read it with: terraform output -raw server_ipv4
 }
 
 output "media_bucket_name" {

@@ -34,6 +34,9 @@ MAX_REQ, MAX_AGE, MAX_PER_RUN = %d, %d, %d
 ID_RE = __import__("re").compile(%r)
 cmd, base = sys.argv[1], sys.argv[2]
 req, res = os.path.join(base, "req"), os.path.join(base, "res")
+for p in (base, req, res):  # a container could point these elsewhere
+    if os.path.islink(p):
+        sys.exit("symlink: " + p)
 if cmd == "take":
     out = []
     try:
@@ -73,7 +76,7 @@ if cmd == "take":
     try:  # answers nobody picked up (the app stopped waiting)
         for n in os.listdir(res):
             p = os.path.join(res, n)
-            if n.endswith(".json") and time.time() - os.lstat(p).st_mtime > 600:
+            if n.endswith(".json") and ID_RE.match(n[:-5]) and time.time() - os.lstat(p).st_mtime > 600:
                 os.unlink(p)
     except OSError:
         pass
@@ -128,7 +131,11 @@ class Host:
         return subprocess.run(cmd, input=data, capture_output=True, timeout=timeout + 5)
 
     def take(self):
-        p = self.helper("take", self.base)
+        try:
+            p = self.helper("take", self.base)
+        except subprocess.TimeoutExpired:
+            log("reading requests timed out")
+            return []
         if p.returncode != 0:
             log("could not read requests: %s" % clean(p.stderr.decode("utf-8", "replace")[-200:], 200))
             return []
@@ -141,7 +148,11 @@ class Host:
 
     def put(self, rid, answer):
         data = json.dumps(answer).encode("utf-8")
-        p = self.helper("put", self.base, rid, data=data)
+        try:
+            p = self.helper("put", self.base, rid, data=data)
+        except subprocess.TimeoutExpired:
+            log("%s: writing the answer timed out" % rid)
+            return
         if p.returncode != 0:
             log("%s: could not write the answer" % rid)
 
@@ -183,7 +194,7 @@ def validate(rid, body):
     """(request dict, None) or (None, error)."""
     try:
         req = json.loads(body)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None, "not JSON"
     if not isinstance(req, dict):
         return None, "not a JSON object"
@@ -193,7 +204,9 @@ def validate(rid, body):
     if action not in ACTIONS:
         return None, "unknown action"
     service = req.get("service")
-    if action != "ps" and service not in SERVICES:
+    if action == "ps":
+        service = None
+    elif service not in SERVICES:
         return None, "service not allowed"
     tail = req.get("tail", 100)
     if isinstance(tail, bool) or not isinstance(tail, int):

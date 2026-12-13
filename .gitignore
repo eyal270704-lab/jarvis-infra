@@ -42,3 +42,7 @@ secrets/
 Thumbs.db
 .vscode/
 .idea/
+
+# Python bytecode (the handler tests import files/jarvis-dock.py)
+__pycache__/
+*.pyc

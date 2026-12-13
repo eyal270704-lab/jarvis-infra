@@ -1,7 +1,7 @@
 [Unit]
 Description=Answer jarvis-brain's dock requests (ps, logs, restart of allowlisted services)
+# After, not Wants: the 15 s timer must never start a Docker someone stopped on purpose.
 After=docker.service
-Wants=docker.service
 
 [Service]
 Type=oneshot

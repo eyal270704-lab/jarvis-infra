@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 
+sys.dont_write_bytecode = True  # no __pycache__ next to files/jarvis-dock.py
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("jarvis_dock", os.path.join(HERE, "..", "files", "jarvis-dock.py"))
 dock = importlib.util.module_from_spec(spec)
@@ -242,6 +243,44 @@ class DockHandler(unittest.TestCase):
         dock.run_once(self.host)
         self.assertFalse(os.path.exists(stale))
         self.assertTrue(os.path.exists(fresh))
+
+    def test_symlinked_dock_dirs_are_refused(self):
+        elsewhere = os.path.join(self.tmp.name, "elsewhere")
+        os.makedirs(elsewhere)
+        old = os.path.join(elsewhere, "keep.json")
+        with open(old, "w") as f:
+            f.write("{}")
+        t = time.time() - 7000
+        os.utime(old, (t, t))
+        os.symlink(elsewhere, self.res)
+        rid = self.ask("ps")
+        dock.run_once(self.host)
+        self.assertTrue(os.path.exists(old))
+        self.assertEqual(os.listdir(elsewhere), ["keep.json"])
+        self.assertTrue(os.path.exists(os.path.join(self.req, rid + ".json")))  # untouched
+        self.assertEqual(self.calls(), [])
+
+    def test_only_id_named_answers_are_cleared(self):
+        os.makedirs(self.res)
+        other = os.path.join(self.res, "config.json")
+        with open(other, "w") as f:
+            f.write("{}")
+        t = time.time() - 7000
+        os.utime(other, (t, t))
+        dock.run_once(self.host)
+        self.assertTrue(os.path.exists(other))
+
+    def test_ps_ignores_the_service_field(self):
+        rid = self.ask("ps", "x\njarvis-dock: forged line")
+        dock.run_once(self.host)
+        self.assertTrue(self.answer(rid)["ok"])
+
+    def test_deeply_nested_json_is_a_no(self):
+        rid = self.rid()
+        with open(os.path.join(self.req, rid + ".json"), "w") as f:
+            f.write("[" * 1900 + "]" * 1900)
+        dock.run_once(self.host)
+        self.assertFalse(self.answer(rid)["ok"])
 
     def test_no_container_is_a_clear_no(self):
         rid = self.ask("restart", "agentbridge")

@@ -27,6 +27,13 @@ variable "access_allowed_emails" {
   sensitive   = true
 }
 
+variable "demo_saga_emails" {
+  description = "Client emails for the Saga demo host only. Personal data, kept out of this public repo: TF_VAR_demo_saga_emails (GitHub secret DEMO_SAGA_EMAILS in CI, terraform.tfvars locally)."
+  type        = list(string)
+  sensitive   = true
+  default     = []
+}
+
 variable "aws_region" {
   type    = string
   default = "eu-central-1"

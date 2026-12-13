@@ -60,6 +60,25 @@ variable "site_service" {
   default     = "http_status:503"
 }
 
+variable "demo_saga_subdomain" {
+  description = "Saga demo (client preview): <demo_saga_subdomain>.<domain>, behind Access."
+  type        = string
+  default     = "demo-saga"
+}
+
+variable "demo_saga_service" {
+  description = "Where the tunnel sends Saga demo traffic on the server. Refuses until the site publishes."
+  type        = string
+  default     = "http_status:503"
+}
+
+variable "demo_saga_emails" {
+  description = "Client emails Access lets into the Saga demo host only (the owner emails are added automatically)."
+  type        = list(string)
+  sensitive   = true
+  default     = []
+}
+
 variable "tunnel_secret_generation" {
   description = "Bump to rotate the tunnel secret (and so the connector token)."
   type        = number

@@ -93,7 +93,7 @@ write_files:
     content: |
       ${indent(6, files["github_known_hosts"])}
 
-  # The two scripts are gzipped to stay well under Hetzner's 32 KiB user_data
+  # The scripts are gzipped to stay well under Hetzner's 32 KiB user_data
   # limit; their source is modules/hetzner_vps/files/.
   - path: /usr/local/sbin/jarvis-secrets
     permissions: "0755"
@@ -119,6 +119,33 @@ write_files:
     permissions: "0644"
     content: |
       ${indent(6, files["jarvis-deploy.timer"])}
+
+  # --- dock: ps, logs and restart of a few services, asked for by request files
+  # (jarvis-brain scripts/dock.py), so no container needs the Docker socket.
+  - path: /usr/local/sbin/jarvis-dock
+    permissions: "0755"
+    encoding: gz+b64
+    content: ${base64gzip(files["jarvis-dock.py"])}
+  - path: /etc/systemd/system/jarvis-dock.service
+    permissions: "0644"
+    content: |
+      ${indent(6, files["jarvis-dock.service"])}
+  - path: /etc/systemd/system/jarvis-dock.timer
+    permissions: "0644"
+    content: |
+      ${indent(6, files["jarvis-dock.timer"])}
+  - path: /etc/systemd/system/jarvis-dock.path
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Wake jarvis-dock when jarvis-brain writes a dock request
+
+      [Path]
+      PathChanged=${app_dir}/.jarvis/dock/req
+      Unit=jarvis-dock.service
+
+      [Install]
+      WantedBy=paths.target
 
   # --- cloudflared: the token comes from SSM (jarvis-secrets writes tunnel.env)
   - path: /etc/systemd/system/cloudflared.service
@@ -160,5 +187,5 @@ runcmd:
   #    The guard is RequiredBy docker.service: no guard, no Docker.
   - apt-get install -y docker.io docker-compose-v2 docker-buildx
   # 7. Secrets now, then the deploy loop.
-  - systemctl enable --now jarvis-secrets.timer jarvis-deploy.timer
+  - systemctl enable --now jarvis-secrets.timer jarvis-deploy.timer jarvis-dock.timer jarvis-dock.path
   - systemctl start --no-block jarvis-secrets.service

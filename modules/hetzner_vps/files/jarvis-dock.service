@@ -1,0 +1,14 @@
+[Unit]
+Description=Answer jarvis-brain's dock requests (ps, logs, restart of allowlisted services)
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/jarvis-dock
+StateDirectory=jarvis-dock
+StateDirectoryMode=0700
+TimeoutStartSec=5min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes

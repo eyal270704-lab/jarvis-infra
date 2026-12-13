@@ -3,10 +3,11 @@
 # before a request ever reaches the server).
 
 locals {
-  app_host  = "${var.app_subdomain}.${var.domain}"
-  ssh_host  = "${var.ssh_subdomain}.${var.domain}"
-  ntfy_host = "${var.ntfy_subdomain}.${var.domain}"
-  site_host = "${var.site_subdomain}.${var.domain}"
+  app_host       = "${var.app_subdomain}.${var.domain}"
+  ssh_host       = "${var.ssh_subdomain}.${var.domain}"
+  ntfy_host      = "${var.ntfy_subdomain}.${var.domain}"
+  site_host      = "${var.site_subdomain}.${var.domain}"
+  demo_saga_host = "${var.demo_saga_subdomain}.${var.domain}"
 }
 
 # config_src = "cloudflare": the ingress rules live in Cloudflare (below), not in
@@ -50,6 +51,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
       { hostname = local.app_host, service = var.app_service },
       { hostname = local.ntfy_host, service = var.ntfy_service },
       { hostname = local.site_host, service = var.site_service },
+      { hostname = local.demo_saga_host, service = var.demo_saga_service },
       { hostname = local.ssh_host, service = "ssh://localhost:22" },
       { service = "http_status:404" }, # anything else: refuse
     ]
@@ -97,6 +99,27 @@ resource "cloudflare_zero_trust_access_application" "site" {
   policies                  = [{ id = cloudflare_zero_trust_access_policy.owner.id, precedence = 1 }]
 }
 
+# Saga demo (client preview, fake data): the owner plus the client's own
+# emails, on this one host only. The client emails are a separate sensitive
+# variable, so the owner-only policy of every other app is untouched.
+resource "cloudflare_zero_trust_access_policy" "demo_saga" {
+  account_id = var.account_id
+  name       = "saga demo: owner + client"
+  decision   = "allow"
+  include    = [for e in concat(var.allowed_emails, var.demo_saga_emails) : { email = { email = e } }]
+}
+
+resource "cloudflare_zero_trust_access_application" "demo_saga" {
+  account_id                = var.account_id
+  name                      = "demo-saga"
+  type                      = "self_hosted"
+  domain                    = local.demo_saga_host
+  session_duration          = var.session_duration
+  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.otp.id]
+  auto_redirect_to_identity = true
+  policies                  = [{ id = cloudflare_zero_trust_access_policy.demo_saga.id, precedence = 1 }]
+}
+
 # Laptop side: `cloudflared access ssh --hostname ssh.<domain>` as a ProxyCommand.
 resource "cloudflare_zero_trust_access_application" "ssh" {
   account_id                = var.account_id
@@ -133,6 +156,17 @@ resource "cloudflare_dns_record" "site" {
   ttl        = 1
   comment    = "jarvis tunnel services site (terraform)"
   depends_on = [cloudflare_zero_trust_access_application.site]
+}
+
+resource "cloudflare_dns_record" "demo_saga" {
+  zone_id    = var.zone_id
+  name       = local.demo_saga_host
+  type       = "CNAME"
+  content    = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  proxied    = true
+  ttl        = 1
+  comment    = "jarvis tunnel saga demo (terraform)"
+  depends_on = [cloudflare_zero_trust_access_application.demo_saga]
 }
 
 resource "cloudflare_dns_record" "ssh" {

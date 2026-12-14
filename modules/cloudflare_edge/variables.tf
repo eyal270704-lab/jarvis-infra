@@ -49,7 +49,7 @@ variable "ntfy_service" {
 }
 
 variable "site_subdomain" {
-  description = "Tech Services landing page: <site_subdomain>.<domain>, behind Access."
+  description = "Tech Services landing page: <site_subdomain>.<domain>, public (no Access app)."
   type        = string
   default     = "services"
 }

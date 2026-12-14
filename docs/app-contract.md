@@ -253,7 +253,7 @@ Publish on loopback; cloudflared on the host is the only client.
 | - | - | - | - |
 | dashboard | `127.0.0.1:7777:7777` | `https://jarvis.<domain>` | Cloudflare Access (owner only) |
 | ntfy | `127.0.0.1:2586:2586` (ntfy listens on `:2586`) | `https://ntfy.<domain>` | **none**: ntfy's own auth |
-| site (Tech Services landing page, draft) | `127.0.0.1:3100:<container port>` | `https://services.<domain>` | Cloudflare Access (owner only) |
+| site (Tech Services landing page) | `127.0.0.1:3100:<container port>` | `https://services.<domain>` | None: public static page, no secrets |
 | saga-demo (client preview, fake data) | `127.0.0.1:3101:3101` | `https://demo-saga.<domain>` | Cloudflare Access (owner + `DEMO_SAGA_EMAILS`, this host only) |
 
 Docker's default bind address on this server is 127.0.0.1, so `"7777:7777"` also stays local.

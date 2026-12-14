@@ -1,6 +1,7 @@
 # The edge: a Cloudflare Tunnel (the server dials out, nothing dials in) and
-# Cloudflare Access in front of every hostname (zero-trust login at the edge,
-# before a request ever reaches the server).
+# Cloudflare Access in front of every private hostname (zero-trust login at the
+# edge, before a request ever reaches the server). Two hostnames have no Access
+# app: ntfy (its own token auth) and the public Tech Services landing page.
 
 locals {
   app_host       = "${var.app_subdomain}.${var.domain}"
@@ -87,18 +88,6 @@ resource "cloudflare_zero_trust_access_application" "app" {
   policies                  = [{ id = cloudflare_zero_trust_access_policy.owner.id, precedence = 1 }]
 }
 
-# Tech Services landing page (draft): same owner-only policy as the app.
-resource "cloudflare_zero_trust_access_application" "site" {
-  account_id                = var.account_id
-  name                      = "services"
-  type                      = "self_hosted"
-  domain                    = local.site_host
-  session_duration          = var.session_duration
-  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.otp.id]
-  auto_redirect_to_identity = true
-  policies                  = [{ id = cloudflare_zero_trust_access_policy.owner.id, precedence = 1 }]
-}
-
 # Saga demo (client preview, fake data): the owner plus the client's own
 # emails, on this one host only. The client emails are a separate sensitive
 # variable, so the owner-only policy of every other app is untouched.
@@ -147,15 +136,19 @@ resource "cloudflare_dns_record" "app" {
   depends_on = [cloudflare_zero_trust_access_application.app]
 }
 
+# The Tech Services landing page is public on purpose (Eyal, Dec 14 2026: it is
+# shared on social media). It is a static page with no secrets, no forms and no
+# login, and its container takes no env files or volumes (docs/app-contract.md).
+# Every other hostname keeps its Access app; this is the only one besides ntfy
+# without one.
 resource "cloudflare_dns_record" "site" {
-  zone_id    = var.zone_id
-  name       = local.site_host
-  type       = "CNAME"
-  content    = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
-  proxied    = true
-  ttl        = 1
-  comment    = "jarvis tunnel services site (terraform)"
-  depends_on = [cloudflare_zero_trust_access_application.site]
+  zone_id = var.zone_id
+  name    = local.site_host
+  type    = "CNAME"
+  content = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  proxied = true
+  ttl     = 1
+  comment = "jarvis tunnel services site (terraform)"
 }
 
 resource "cloudflare_dns_record" "demo_saga" {

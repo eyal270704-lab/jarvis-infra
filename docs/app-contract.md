@@ -223,6 +223,29 @@ Titan V2, the gateway, read-only on the index); it exists only once the app's co
 (`AGENT_PACKAGE_KEY`), so the first apply makes the identity, the gateway, the index and the zip bucket.
 The Gateway has no targets yet: what serves the read-only vault tools is for the app to decide.
 
+## Docker control (dock)
+No container gets the Docker socket (ADR 0003). When Jarvis needs to see or restart a
+service, a session runs jarvis-brain's `scripts/dock.py`, which writes a request file; the
+host's `jarvis-dock` (root, `files/jarvis-dock.py`) answers it.
+
+| Item | Contract |
+| - | - |
+| Request | `APP_DIR/.jarvis/dock/req/<id>.json`, `<id>` = `YYYYMMDD-HHMMSS-<8 hex>`: `{"id", "action": "ps"\|"logs"\|"restart", "service", "tail", "by", "at"}`, at most 4 KB, written atomically |
+| Answer | `APP_DIR/.jarvis/dock/res/<id>.json`: `{"id", "ok", "error"?}` plus `services` (ps: `service`, `state`, `status` for each allowed service, `absent` if none), `log` (logs) or `restarted` (restart). The app reads and deletes it |
+| Services | `claude-jobs`, `dashboard`, `loops`, `pcbridge`, `agentbridge`, `ntfy`. Never `claude-rc`, `wa-pill` or `tech-services`. Same list as `SERVICES` in `dock.py`; a change needs both repos |
+| Docker calls | containers found by the compose labels (project `jarvis` + service), never by name. Only `docker ps`, `docker logs --tail N --timestamps` (N clamped to 1-500, answer capped at 256 KB) and `docker restart -t 10`. Never exec, run, rm, pull, build or compose up |
+| Limits | one restart per service per 2 minutes; 20 requests a pass; requests older than 2 minutes are dropped unanswered |
+| Wake-up | `jarvis-dock.path` on `req/`, plus `jarvis-dock.timer` every 15 s as backup |
+
+A request is untrusted input: any container that binds the checkout can write one. So, as
+with `deploy.json`, root never opens a file in the checkout: claiming, reading and the answer
+run as the app user (`runuser`, with a timeout), and root only parses the JSON that comes back.
+A request is claimed by renaming it to `req/.taken-<id>.json`, so one the app has withdrawn
+(`dock.py` deletes `req/<id>.json` when its wait runs out) is never acted on, and none is acted
+on twice. Symlinks, FIFOs, files over 4 KB and names that aren't `<id>.json` are skipped.
+Root then checks the action, the service and `tail` again. What this hands the containers is
+the power to restart, or read the logs of, the six services above: nothing on the host.
+
 ## Ports
 Publish on loopback; cloudflared on the host is the only client.
 
@@ -265,7 +288,7 @@ Use `restart: unless-stopped`.
 
 ## Logs on the server
 ```bash
-journalctl -u jarvis-deploy -u jarvis-secrets -u cloudflared --since today
+journalctl -u jarvis-deploy -u jarvis-secrets -u jarvis-dock -u cloudflared --since today
 ```
 ```bash
 sudo docker compose -p jarvis ps

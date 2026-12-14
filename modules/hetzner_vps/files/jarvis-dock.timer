@@ -1,0 +1,10 @@
+[Unit]
+Description=Backup check for jarvis-brain dock requests (jarvis-dock.path is the fast way)
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=15s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

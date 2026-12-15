@@ -13,12 +13,16 @@ Layout under SSM_PREFIX (the contract with jarvis-brain, docs/app-contract.md):
 Plus /etc/jarvis/github_known_hosts copied to /run/jarvis/secrets/github_known_hosts
 (0444), so compose can hand it to autosave from the one directory it may mount.
 
+Only parameters whose Version changed are decrypted (KMS); see docs/app-contract.md.
+
 A value that still starts with "placeholder" is treated as not set yet.
 On any AWS error the files already in place stay as they are and the unit
 fails, so systemd retries; nothing is half-written (atomic renames).
 """
 
+import argparse
 import hashlib
+import json
 import os
 import pwd
 import re
@@ -37,6 +41,7 @@ CLIENT_KEY = "/etc/jarvis/pki/client.key"
 SECRETS_DIR = "/run/jarvis/secrets"
 ENV_DIR = "/run/jarvis/env"
 FINGERPRINT = "/run/jarvis/secrets.sha256"
+VERSIONS_FILE = "/run/jarvis/secrets-versions.json"
 KNOWN_HOSTS = "/etc/jarvis/github_known_hosts"
 
 GROUP_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
@@ -86,12 +91,48 @@ def write_atomic(path, data, mode, uid=0, gid=0):
     return True
 
 
-def fetch(prefix, region):
-    ssm = boto3.Session(region_name=region).client("ssm")
-    params = {}
+def list_versions(ssm, prefix):
+    """{relative name: Version}, without decryption (so no KMS call)."""
+    versions = {}
     for page in ssm.get_paginator("get_parameters_by_path").paginate(
-            Path=prefix, Recursive=True, WithDecryption=True):
+            Path=prefix, Recursive=True, WithDecryption=False):
         for p in page["Parameters"]:
+            versions[p["Name"][len(prefix) + 1:]] = p["Version"]
+    return versions
+
+
+def load_state(path=None):
+    try:
+        with open(path or VERSIONS_FILE, encoding="utf-8") as f:
+            state = json.load(f)
+        return state if isinstance(state, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def env_group(rel):
+    parts = rel.split("/")
+    return parts[1] if len(parts) == 3 and parts[0] == "env" else None
+
+
+def plan_fetch(versions, state, force=False):
+    """Names to decrypt: new or changed ones, whole env groups that changed."""
+    if force:
+        return sorted(versions)
+    changed = {n for n, v in versions.items() if state.get(n) != v}
+    dirty = {env_group(n) for n in changed} | {env_group(n) for n in state if n not in versions}
+    dirty.discard(None)
+    return sorted(n for n in versions if n in changed or env_group(n) in dirty)
+
+
+def fetch_values(ssm, prefix, names):
+    params = {}
+    for i in range(0, len(names), 10):
+        batch = names[i:i + 10]
+        r = ssm.get_parameters(Names=["%s/%s" % (prefix, n) for n in batch], WithDecryption=True)
+        if r.get("InvalidParameters"):
+            raise RuntimeError("parameters vanished: " + ", ".join(r["InvalidParameters"]))
+        for p in r["Parameters"]:
             params[p["Name"][len(prefix) + 1:]] = p["Value"]
     return params
 
@@ -122,12 +163,19 @@ def env_line(name, value):
     return "%s='%s'\n" % (name, value)
 
 
-def main():
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--force", action="store_true", help="decrypt every parameter, ignoring the saved versions")
+    args = ap.parse_args(argv)
     conf = read_conf()
     prefix = conf["SSM_PREFIX"].rstrip("/")
     try:
-        params = fetch(prefix, conf["AWS_REGION"])
-    except (BotoCoreError, ClientError) as e:
+        ssm = boto3.Session(region_name=conf["AWS_REGION"]).client("ssm")
+        versions = list_versions(ssm, prefix)
+        names = plan_fetch(versions, load_state(), args.force)
+        params = fetch_values(ssm, prefix, names) if names else {}
+        log("%d parameters, %d changed" % (len(versions), len(names)))
+    except (BotoCoreError, ClientError, RuntimeError) as e:
         log("can't read %s/* from SSM: %s" % (prefix, e))
         return 1
     app = pwd.getpwnam(APP_USER)
@@ -187,7 +235,8 @@ def main():
                 lines.append(line)
     for group, lines in groups.items():
         write_atomic(os.path.join(ENV_DIR, group + ".env"), "".join(sorted(lines)), 0o600)
-    for stale in set(os.listdir(ENV_DIR)) - {g + ".env" for g in groups}:
+    live = {env_group(n) for n in versions} - {None}
+    for stale in set(os.listdir(ENV_DIR)) - {g + ".env" for g in live}:
         if stale.endswith(".env"):
             os.unlink(os.path.join(ENV_DIR, stale))
             log("removed %s: no parameters under env/%s any more" % (stale, stale[:-4]))
@@ -202,6 +251,8 @@ def main():
                 h.update(f.read())
     if write_atomic(FINGERPRINT, h.hexdigest() + "\n", 0o644):
         subprocess.run(["systemctl", "start", "--no-block", "jarvis-deploy.service"], check=False)
+    # Last, so a failed run is retried in full.
+    write_atomic(VERSIONS_FILE, json.dumps(versions, sort_keys=True), 0o600)
     return 0
 
 

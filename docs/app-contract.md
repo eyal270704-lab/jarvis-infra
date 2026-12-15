@@ -33,7 +33,7 @@ Anything that changes at runtime (`JARVIS_PHONE_ALERTS`, for one) is an SSM valu
 env group, not a compose variable.
 
 ### SSM groups
-All SecureString under `/jarvis/app/`, refreshed every 30 minutes and at boot. A value
+All SecureString under `/jarvis/app/`, checked every 6 hours and at boot (only changed values are decrypted; `jarvis-secrets --force` decrypts all). A value
 still reading `placeholder...` counts as unset and is left out of its file.
 
 | SSM name | Lands in | Used by |

@@ -116,6 +116,8 @@ jobs:
           python3 -m py_compile modules/hetzner_vps/files/*.py
       - name: jarvis-deploy writes its outcome (deploy.json)
         run: bash modules/hetzner_vps/tests/deploy_status_test.sh
+      - name: jarvis-secrets decrypts only changed parameters
+        run: python3 modules/hetzner_vps/tests/secrets_diff_test.py
       - name: jarvis-dock answers only allowlisted requests
         run: python3 modules/hetzner_vps/tests/dock_handler_test.py
       - name: cloud-init stays under Hetzner's 32 KiB user_data limit

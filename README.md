@@ -76,7 +76,7 @@ The read-write tokens are never in GitHub: the `prod` apply job reads them from 
       (e.g. `you@example.com`), `env/claude/CLAUDE_CODE_OAUTH_TOKEN`, `env/ig/IG_TOKEN`,
       `env/ntfy/NTFY_AUTH_USERS`, `env/ntfy/NTFY_AUTH_TOKENS`, `env/ntfy/NTFY_AUTH_ACCESS`
       (e.g. `jarvis:<topic>:rw,phone:<topic>:ro`). Leave `env/app/JARVIS_PHONE_ALERTS` at `0`
-      until cutover, then set it to `1` (no rebuild: the server picks it up within 30 minutes).
+      until cutover, then set it to `1` (no rebuild: the server picks it up within 6 hours, or at once with `jarvis-secrets`).
    4. Merge, but **reject** the apply the merge starts (it would rotate the tunnel under the
       old server). Run the terraform workflow by hand on main with **replace_server** and
       approve that one: a single apply rotates the tunnel, creates the identity, writes the
@@ -190,7 +190,7 @@ The read-write tokens are never in GitHub: the `prod` apply job reads them from 
    9. **Install the worker:** run `scripts/install-pcworker.ps1` (a scheduled task). The worker
       log shows "polling".
    10. **Switch it on:** `put-parameter` `/jarvis/app/env/pcbridge/PC_BRIDGE` to `1`, then on the
-       server `jarvis-secrets` and `jarvis-deploy` (or wait 30 minutes). Proof, in this order:
+       server `jarvis-secrets` and `jarvis-deploy` (or wait up to 6 hours). Proof, in this order:
        a harmless Chrome-profile job asked from a server session runs while the laptop is awake
        (start push, the file lands in `renders/`, the push link opens it on the phone); the same
        with the lid closed (it waits, then runs after wake); a poison message lands in the DLQ

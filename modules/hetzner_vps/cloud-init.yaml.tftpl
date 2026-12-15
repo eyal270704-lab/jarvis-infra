@@ -44,8 +44,8 @@ write_files:
   # --- metadata guard: up before Docker, cloudflared or anything else runs
   - path: /etc/jarvis/metadata-guard.nft
     permissions: "0644"
-    content: |
-      ${indent(6, files["metadata-guard.nft"])}
+    encoding: gz+b64
+    content: ${base64gzip(files["metadata-guard.nft"])}
   - path: /etc/systemd/system/jarvis-metadata-guard.service
     permissions: "0644"
     content: |
@@ -150,8 +150,8 @@ write_files:
   # --- cloudflared: the token comes from SSM (jarvis-secrets writes tunnel.env)
   - path: /etc/systemd/system/cloudflared.service
     permissions: "0644"
-    content: |
-      ${indent(6, files["cloudflared.service"])}
+    encoding: gz+b64
+    content: ${base64gzip(files["cloudflared.service"])}
 
   # --- Docker: published ports bind to 127.0.0.1 unless a compose file says otherwise
   - path: /etc/docker/daemon.json

@@ -13,13 +13,7 @@ Layout under SSM_PREFIX (the contract with jarvis-brain, docs/app-contract.md):
 Plus /etc/jarvis/github_known_hosts copied to /run/jarvis/secrets/github_known_hosts
 (0444), so compose can hand it to autosave from the one directory it may mount.
 
-To keep KMS calls near zero, each run first lists the parameters WITHOUT
-decryption (no KMS call; it returns each Version) and compares them with
-VERSIONS_FILE. Only new or changed parameters are decrypted (get_parameters,
-10 at a time); an env/<group> is fetched whole when any member changed or went
-away, since its file is rebuilt from all of its values. `--force` decrypts
-everything. VERSIONS_FILE lives in /run (tmpfs) like the files it describes,
-so a reboot starts from empty and fetches everything.
+Only parameters whose Version changed are decrypted (KMS); see docs/app-contract.md.
 
 A value that still starts with "placeholder" is treated as not set yet.
 On any AWS error the files already in place stay as they are and the unit

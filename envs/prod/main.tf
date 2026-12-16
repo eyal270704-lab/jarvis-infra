@@ -29,10 +29,11 @@ module "edge" {
   tunnel_secret_generation = var.tunnel_secret_generation
 
   # Docker publishes these on 127.0.0.1 only (docs/app-contract.md).
-  app_service       = "http://127.0.0.1:7777"
-  ntfy_service      = "http://127.0.0.1:2586"
-  site_service      = "http://127.0.0.1:3100"
-  demo_saga_service = "http://127.0.0.1:3101"
+  app_service         = "http://127.0.0.1:7777"
+  ntfy_service        = "http://127.0.0.1:2586"
+  site_service        = "http://127.0.0.1:3100"
+  demo_saga_service   = "http://127.0.0.1:3101"
+  bus_staging_service = "http://127.0.0.1:3102"
 }
 
 module "identity" {

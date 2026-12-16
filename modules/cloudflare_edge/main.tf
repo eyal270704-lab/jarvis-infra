@@ -9,6 +9,7 @@ locals {
   ntfy_host      = "${var.ntfy_subdomain}.${var.domain}"
   site_host      = "${var.site_subdomain}.${var.domain}"
   demo_saga_host = "${var.demo_saga_subdomain}.${var.domain}"
+  bus_stage_host = "${var.bus_staging_subdomain}.${var.domain}"
 }
 
 # config_src = "cloudflare": the ingress rules live in Cloudflare (below), not in
@@ -53,6 +54,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
       { hostname = local.ntfy_host, service = var.ntfy_service },
       { hostname = local.site_host, service = var.site_service },
       { hostname = local.demo_saga_host, service = var.demo_saga_service },
+      { hostname = local.bus_stage_host, service = var.bus_staging_service },
       { hostname = local.ssh_host, service = "ssh://localhost:22" },
       { service = "http_status:404" }, # anything else: refuse
     ]
@@ -109,6 +111,19 @@ resource "cloudflare_zero_trust_access_application" "demo_saga" {
   policies                  = [{ id = cloudflare_zero_trust_access_policy.demo_saga.id, precedence = 1 }]
 }
 
+# Bus app staging copy (a branch being tried before it goes live): owner only,
+# like the dashboard. The live bus app stays on the public services host.
+resource "cloudflare_zero_trust_access_application" "bus_staging" {
+  account_id                = var.account_id
+  name                      = "bus-staging"
+  type                      = "self_hosted"
+  domain                    = local.bus_stage_host
+  session_duration          = var.session_duration
+  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.otp.id]
+  auto_redirect_to_identity = true
+  policies                  = [{ id = cloudflare_zero_trust_access_policy.owner.id, precedence = 1 }]
+}
+
 # Laptop side: `cloudflared access ssh --hostname ssh.<domain>` as a ProxyCommand.
 resource "cloudflare_zero_trust_access_application" "ssh" {
   account_id                = var.account_id
@@ -160,6 +175,17 @@ resource "cloudflare_dns_record" "demo_saga" {
   ttl        = 1
   comment    = "jarvis tunnel saga demo (terraform)"
   depends_on = [cloudflare_zero_trust_access_application.demo_saga]
+}
+
+resource "cloudflare_dns_record" "bus_staging" {
+  zone_id    = var.zone_id
+  name       = local.bus_stage_host
+  type       = "CNAME"
+  content    = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  proxied    = true
+  ttl        = 1
+  comment    = "jarvis tunnel bus staging (terraform)"
+  depends_on = [cloudflare_zero_trust_access_application.bus_staging]
 }
 
 resource "cloudflare_dns_record" "ssh" {

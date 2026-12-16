@@ -79,6 +79,18 @@ variable "demo_saga_emails" {
   default     = []
 }
 
+variable "bus_staging_subdomain" {
+  description = "Bus app staging copy: <bus_staging_subdomain>.<domain>, behind Access (owner only)."
+  type        = string
+  default     = "bus-staging"
+}
+
+variable "bus_staging_service" {
+  description = "Where the tunnel sends bus staging traffic on the server. Refuses until the staging copy runs."
+  type        = string
+  default     = "http_status:503"
+}
+
 variable "tunnel_secret_generation" {
   description = "Bump to rotate the tunnel secret (and so the connector token)."
   type        = number

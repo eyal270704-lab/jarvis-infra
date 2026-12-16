@@ -30,6 +30,10 @@ A systemd timer on the server (`jarvis-deploy.timer`, every 2 minutes) runs
 4. runs `docker compose up -d --build --remove-orphans` on `deploy/compose.yaml` when the
    watched paths (`deploy dashboard scripts`, not the vault), the secrets or the compose
    settings changed. A failed deploy is retried on the next change or after an hour.
+   `claude-rc` is left out of that `up` while it runs and its own inputs are unchanged
+   (its compose settings, env values, and the Dockerfile and build args of its image),
+   because recreating it ends the live Remote Control sessions (added 2026-12-16). The
+   checkout is mounted, so a change to `rc.sh` waits for its next start.
    The checkout is writable by the containers, so compose.yaml could change between the
    check and `up`: `docker compose config` renders it once into
    `/run/jarvis-deploy/compose.rendered.yaml` (root, 0600, absolute paths, env values

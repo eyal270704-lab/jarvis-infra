@@ -94,7 +94,8 @@ write_files:
       ${indent(6, files["github_known_hosts"])}
 
   # The scripts are gzipped to stay well under Hetzner's 32 KiB user_data
-  # limit; their source is modules/hetzner_vps/files/.
+  # limit; their source is modules/hetzner_vps/files/. jarvis-deploy also loses its
+  # comment lines here.
   - path: /usr/local/sbin/jarvis-secrets
     permissions: "0755"
     encoding: gz+b64
@@ -102,7 +103,7 @@ write_files:
   - path: /usr/local/sbin/jarvis-deploy
     permissions: "0755"
     encoding: gz+b64
-    content: ${base64gzip(files["jarvis-deploy.sh"])}
+    content: ${base64gzip(replace(files["jarvis-deploy.sh"], "/(?m)^ *#([^!\n].*)?\n/", ""))}
   - path: /etc/systemd/system/jarvis-secrets.service
     permissions: "0644"
     content: |

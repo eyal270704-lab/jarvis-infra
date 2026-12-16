@@ -12,7 +12,8 @@
 #   4. Render the compose file once into a root-only file, check that, and
 #      docker compose up -d --build from it when the watched paths, the secrets or the
 #      compose settings changed since the last successful deploy. A failed
-#      deploy is retried when something changes, or after an hour.
+#      deploy is retried when something changes, or after an hour. claude-rc (the live
+#      Remote Control sessions) is left out of `up` unless what it runs from changed.
 #   5. Say how it went in $APP_DIR/.jarvis/deploy.json ({result: ok|refused|failed,
 #      message, sha, at}), so a refused or failed deploy shows in vps-status and on
 #      the phone instead of "not present yet" (jarvis-brain scripts/vpsstatus.py).
@@ -29,6 +30,7 @@ COMPOSE_ENV=/etc/jarvis/compose.env
 RENDER_DIR=/run/jarvis-deploy
 RENDERED=$RENDER_DIR/compose.rendered.yaml # JSON, which is YAML
 APP_USER=jarvis-app
+HOLD=claude-rc # recreated only when its own inputs change: a restart kills live sessions
 
 log() { echo "jarvis-deploy: $*"; }
 
@@ -170,6 +172,30 @@ unsafe_paths() {
   ' <<<"$1")
 }
 
+# Hash of what service $HOLD runs from, in rendered config $1: its settings (env values
+# included), its networks and volumes, and the build of its image, whichever service
+# builds it. The checkout itself is mounted, so a code change is not an input.
+hold_fp() {
+  local spec ctx file
+  spec=$(jq -cS --arg s "$HOLD" '.services[$s] as $v
+    | (($v.networks // {}) | keys) as $nets | [($v.volumes // [])[].source] as $vols
+    | {v: $v,
+       n: ((.networks // {}) | with_entries(select(.key | IN($nets[])))),
+       d: ((.volumes // {}) | with_entries(select(.key | IN($vols[])))),
+       b: [.services[] | select(.build and .image == $v.image) | .build]}' <<<"$1") || return 1
+  {
+    echo "$spec"
+    while IFS=$'\t' read -r ctx file; do
+      ctx=${ctx#"$APP_DIR"/}
+      as_app git -C "$APP_DIR" ls-tree HEAD -- "$ctx/$file"
+      # Files copied into the image count too.
+      if as_app git -C "$APP_DIR" show "HEAD:$ctx/$file" | grep -iE '^[[:space:]]*(COPY|ADD)[[:space:]]' >/dev/null; then
+        as_app git -C "$APP_DIR" ls-tree HEAD -- "$ctx"
+      fi
+    done < <(jq -r '.b[] | [.context, .dockerfile // "Dockerfile"] | @tsv' <<<"$spec")
+  } | sha256sum | cut -d' ' -f1
+}
+
 deploy() {
   local file="$APP_DIR/$COMPOSE_FILE"
   if [ ! -f "$file" ]; then
@@ -231,9 +257,25 @@ deploy() {
     return 1
   fi
 
+  # Every service, or every service but $HOLD when it runs and its inputs are the ones
+  # it was started with. No record yet (first run of this version): keep it, record now.
+  local hold="" was
+  local -a only=()
+  if jq -e --arg s "$HOLD" '.services | has($s)' >/dev/null <<<"$cfg" && hold=$(hold_fp "$cfg"); then
+    was=$(cat "$STATE/hold" 2>/dev/null)
+    if [ "${was:-$hold}" = "$hold" ] && [ -n "$(docker ps -q --filter status=running \
+      --filter label=com.docker.compose.project=jarvis --filter "label=com.docker.compose.service=$HOLD")" ]; then
+      mapfile -t only < <(jq -r --arg s "$HOLD" '.services | keys[] | select(. != $s)' <<<"$cfg")
+      log "$HOLD is unchanged; leaving it running"
+    else
+      log "$HOLD is down or its inputs changed; it is started or recreated"
+    fi
+  fi
+
   log "deploying (${tree:0:12})"
-  if "${compose[@]}" up -d --build --remove-orphans; then
+  if "${compose[@]}" up -d --build --remove-orphans "${only[@]}"; then
     echo "$fp" >"$STATE/deployed"
+    [ -z "$hold" ] || echo "$hold" >"$STATE/hold"
     rm -f "$STATE/failed"
     write_status ok ""
     log "deployed"

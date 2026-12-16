@@ -103,6 +103,8 @@ The server is no longer stateless. Two services keep state a rebuild loses (pcbr
 | wa-pill | named volume `wa-auth` at `/data` | Baileys linked-device creds, the daily send markers | a WhatsApp relink (pairing code from the dashboard, ~1 min) |
 | claude-rc | named volume `claude-home` at `/home/jarvis` | the claude.ai login (`.credentials.json`, 0600), workspace trust | a Claude re-login over SSH (~3 min); the login refreshes itself, so it can't live in SSM |
 | ntfy | named volume `ntfy-data` | cache and auth db, rebuilt from `env/ntfy/` | nothing |
+| tech-services | named volume `bus-data` at `/data` | the bus timetable cache, Web Push keys, waiting leave-now alerts | one slow first bus search; phones subscribe again |
+| bus-staging | named volumes `bus-staging-build` (also on gh-runner) and `bus-staging-data` | the staging builds; staging's own cache, keys and alerts | staging shows "no build yet" until the next run of bus-staging.yml |
 | pcbridge (M5) | none: bind `APP_DIR/.jarvis/pc` (gitignored) | unsent `outbox/`, `sent/`, `rejected/`, `presign/`, `queue.json`, `pc-health.json` | jobs still in `outbox/` (the queue itself, in SQS, is unaffected) |
 
 wa-pill runs as `10001`, on its own network `wa` (egress to WhatsApp only, never `ntfy` or
@@ -255,6 +257,7 @@ Publish on loopback; cloudflared on the host is the only client.
 | ntfy | `127.0.0.1:2586:2586` (ntfy listens on `:2586`) | `https://ntfy.<domain>` | **none**: ntfy's own auth |
 | site (Tech Services landing page) | `127.0.0.1:3100:<container port>` | `https://services.<domain>` | None: public static page, no secrets |
 | saga-demo (client preview, fake data) | `127.0.0.1:3101:3101` | `https://demo-saga.<domain>` | Cloudflare Access (owner + `DEMO_SAGA_EMAILS`, this host only) |
+| bus-staging (a bus app branch being tried) | `127.0.0.1:3102:3102` | `https://bus-staging.<domain>` | Cloudflare Access (owner only) |
 
 Docker's default bind address on this server is 127.0.0.1, so `"7777:7777"` also stays local.
 

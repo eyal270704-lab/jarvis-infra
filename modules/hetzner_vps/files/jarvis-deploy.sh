@@ -232,6 +232,12 @@ deploy() {
   fi
 
   log "deploying (${tree:0:12})"
+  # With the containerd image store a local image's id is its OCI index digest. Buildx adds
+  # an attestation manifest to that index by default (even with provenance:false in compose,
+  # which the bake build path ignores), and it differs on every build, so every
+  # `up --build` re-tagged jarvis-claude:local with a new id (same layers) and compose
+  # recreated claude-rc. No attestations: the digest stays put while the layers are cached.
+  export BUILDX_NO_DEFAULT_ATTESTATIONS=1
   if "${compose[@]}" up -d --build --remove-orphans; then
     echo "$fp" >"$STATE/deployed"
     rm -f "$STATE/failed"

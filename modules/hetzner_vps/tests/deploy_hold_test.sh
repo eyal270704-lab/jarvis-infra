@@ -20,13 +20,13 @@ cleanup() {
 trap cleanup EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 
-# The functions only: everything from log() to the main part, then our own settings.
-eval "$(sed -n '/^log() {/,/^install -d -m 0700/p' "$here/../files/jarvis-deploy.sh" | sed '$d')"
-# shellcheck disable=SC2329 # called by the functions under test
-as_app() { "$@"; }
 # shellcheck disable=SC2034 # read by the functions under test
 APP_DIR="$tmp/app" WATCH_PATHS="deploy scripts" COMPOSE_FILE="deploy/compose.yaml" HOLD=claude-rc \
   STATE="$tmp/state" COMPOSE_ENV="$tmp/compose.env" RENDER_DIR="$tmp/render" RENDERED="$tmp/render/compose.json"
+# The functions only: everything from log() to the main part, after our own settings.
+eval "$(sed -n '/^log() {/,/^install -d -m 0700/p' "$here/../files/jarvis-deploy.sh" | sed '$d')"
+# shellcheck disable=SC2329 # called by the functions under test
+as_app() { "$@"; }
 mkdir -p "$APP_DIR/deploy/claude" "$APP_DIR/scripts" "$STATE"
 echo "RC_SWITCH=1" >"$COMPOSE_ENV"
 git -C "$APP_DIR" init -q

@@ -328,3 +328,14 @@ module "agent_vector_index_param" {
   region      = var.aws_region
   aws_profile = var.aws_profile
 }
+
+# M8 task 8.1: the outside watchdog's alarms, alert topic and dashboard. The
+# heartbeat they read comes from the pcbridge role's PutMetricData grant (in
+# module.pc_identity). No Lambda yet (8.3); the two probe alarms wait for it.
+module "watchdog" {
+  source = "../../modules/aws_watchdog"
+
+  region      = var.aws_region
+  account_id  = data.aws_caller_identity.current.account_id
+  alert_email = var.watchdog_alert_email
+}

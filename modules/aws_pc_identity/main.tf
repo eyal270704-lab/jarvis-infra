@@ -223,6 +223,21 @@ data "aws_iam_policy_document" "bridge" {
     ]
   }
 
+  # The watchdog heartbeat (M8): one batched PutMetricData a minute. The
+  # namespace condition is the whole scope, since PutMetricData has no resource
+  # ARN; conftest (policy/watchdog.rego) refuses the grant without it. Like every
+  # call but s3:GetObject, it works from the server's IPs only.
+  statement {
+    sid       = "WatchdogHeartbeat"
+    actions   = ["cloudwatch:PutMetricData"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "cloudwatch:namespace"
+      values   = ["Jarvis/VPS"]
+    }
+  }
+
   # Without s3:ListBucket, S3 answers 403 instead of 404 for a key that isn't
   # there yet (state/pc-health.json before the first heartbeat, a job status
   # before the PC wrote it), and the bridge can't tell "not yet" from "denied".

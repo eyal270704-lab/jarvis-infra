@@ -114,6 +114,10 @@ jobs:
           command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck
           shellcheck modules/hetzner_vps/files/*.sh modules/hetzner_vps/tests/*.sh
           python3 -m py_compile modules/hetzner_vps/files/*.py
+      - name: watchdog Lambdas (python syntax, unit tests with fake clients)
+        run: |
+          python3 -m py_compile lambda/*.py
+          python3 -I lambda/tests/test_watchdog_lambdas.py
       - name: jarvis-deploy writes its outcome (deploy.json)
         run: bash modules/hetzner_vps/tests/deploy_status_test.sh
       - name: jarvis-deploy builds without attestations (stable image id)

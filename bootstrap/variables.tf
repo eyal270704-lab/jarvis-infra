@@ -84,3 +84,18 @@ variable "app_parameters" {
     error_message = "Names are host/<name> or env/<group>/<ENV_NAME>."
   }
 }
+
+variable "watchdog_parameters" {
+  description = "SSM parameters under /jarvis/watchdog/ (name => what it is), read by the watchdog Lambdas (M8). Not under /jarvis/app: the server must never receive them."
+  type        = map(string)
+  default = {
+    "access_client_id"     = "Cloudflare Access service token id of the watchdog prober (CF-Access-Client-Id). Written by the envs/prod apply, not by hand."
+    "access_client_secret" = "Cloudflare Access service token secret of the watchdog prober (CF-Access-Client-Secret). Written by the envs/prod apply, not by hand."
+    "ntfy_sh_topic"        = "Secret topic on public ntfy.sh the notifier Lambda posts alerts to. Set by hand (task 8.4); the phone subscribes to the same topic. Never put it in the vault or git."
+  }
+
+  validation {
+    condition     = alltrue([for k in keys(var.watchdog_parameters) : can(regex("^[a-z][a-z0-9_]*$", k))])
+    error_message = "Names are lower_snake_case."
+  }
+}

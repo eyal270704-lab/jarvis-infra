@@ -79,6 +79,26 @@ resource "cloudflare_zero_trust_access_policy" "owner" {
   include    = [for e in var.allowed_emails : { email = { email = e } }]
 }
 
+# The outside watchdog's prober (M8, task 8.3) is a machine, not a person: it gets
+# one Access service token and a service-auth policy on the dashboard app only
+# (not on ssh, not on the other apps), instead of any bypass. The token's id and
+# secret go to SSM through ssm_put_value in envs/prod; the secret is sensitive
+# everywhere (state is the only other place it lives).
+# Rotation: bump var.watchdog_token_generation (a new secret, same token id).
+resource "cloudflare_zero_trust_access_service_token" "watchdog" {
+  account_id            = var.account_id
+  name                  = "jarvis-watchdog-prober"
+  duration              = "8760h"
+  client_secret_version = var.watchdog_token_generation
+}
+
+resource "cloudflare_zero_trust_access_policy" "watchdog" {
+  account_id = var.account_id
+  name       = "watchdog prober (service token)"
+  decision   = "non_identity"
+  include    = [{ service_token = { token_id = cloudflare_zero_trust_access_service_token.watchdog.id } }]
+}
+
 resource "cloudflare_zero_trust_access_application" "app" {
   account_id                = var.account_id
   name                      = "jarvis"
@@ -87,7 +107,10 @@ resource "cloudflare_zero_trust_access_application" "app" {
   session_duration          = var.session_duration
   allowed_idps              = [cloudflare_zero_trust_access_identity_provider.otp.id]
   auto_redirect_to_identity = true
-  policies                  = [{ id = cloudflare_zero_trust_access_policy.owner.id, precedence = 1 }]
+  policies = [
+    { id = cloudflare_zero_trust_access_policy.owner.id, precedence = 1 },
+    { id = cloudflare_zero_trust_access_policy.watchdog.id, precedence = 2 },
+  ]
 }
 
 # Saga demo (client preview, fake data): the owner plus the client's own

@@ -37,3 +37,19 @@ resource "aws_ssm_parameter" "app" {
   value_wo         = lookup(local.app_parameter_initial, each.key, "placeholder: set with aws ssm put-parameter --overwrite")
   value_wo_version = 1
 }
+
+# The watchdog Lambdas' parameters (M8, task 8.3). Same rules as above: a
+# placeholder here, the real value never passes through Terraform's state. Two are
+# written by the envs/prod apply (the Access service token), one by hand
+# (ntfy_sh_topic). They live under /jarvis/watchdog, not /jarvis/app, so the
+# server's secret sync (which reads /jarvis/app only) never sees them.
+resource "aws_ssm_parameter" "watchdog" {
+  for_each = var.watchdog_parameters
+
+  name             = "/jarvis/watchdog/${each.key}"
+  description      = each.value
+  type             = "SecureString"
+  tier             = "Standard"
+  value_wo         = "placeholder: set with aws ssm put-parameter --overwrite"
+  value_wo_version = 1
+}

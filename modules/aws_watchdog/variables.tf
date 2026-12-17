@@ -29,3 +29,24 @@ variable "probe_alarms_enabled" {
   type        = bool
   default     = false
 }
+
+variable "lambda_source_dir" {
+  description = "Directory with prober.py and notifier.py (the repo's lambda/ folder). The caller passes it because path.module differs per stack."
+  type        = string
+}
+
+variable "ssm_prefix" {
+  description = "SSM path of the watchdog's parameters: access_client_id, access_client_secret (written by the envs/prod apply) and ntfy_sh_topic (set by hand). Created by bootstrap."
+  type        = string
+  default     = "/jarvis/watchdog"
+}
+
+variable "dashboard_url" {
+  description = "The health URL the prober calls through Cloudflare Access (service token)."
+  type        = string
+}
+
+variable "ntfy_url" {
+  description = "ntfy's public health URL."
+  type        = string
+}

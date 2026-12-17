@@ -108,3 +108,9 @@ variable "session_duration" {
   type        = string
   default     = "24h"
 }
+
+variable "watchdog_token_generation" {
+  description = "Bump to issue a new secret for the watchdog prober's Access service token (same token id). The new value reaches SSM on the same apply."
+  type        = number
+  default     = 1
+}

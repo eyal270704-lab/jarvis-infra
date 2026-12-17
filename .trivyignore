@@ -12,3 +12,8 @@ AVD-AWS-0015
 # because CloudWatch cannot publish to a topic under the AWS-managed key, and a
 # customer key is $1 a month. Alarm names only travel through it.
 AVD-AWS-0095
+
+# Watchdog Lambdas (M8, modules/aws_watchdog/lambdas.tf): log groups are not
+# KMS-encrypted (CloudWatch encrypts at rest already; a customer key is $1 a
+# month, same reason as the buckets above). The Lambdas log only fixed status lines.
+AVD-AWS-0017

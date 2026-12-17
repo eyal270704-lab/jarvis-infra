@@ -241,8 +241,8 @@ resource "aws_iam_role" "scheduler" {
 
 data "aws_iam_policy_document" "scheduler" {
   statement {
-    sid       = "InvokeWatchdogLambdas"
-    actions   = ["lambda:InvokeFunction"]
+    sid     = "InvokeWatchdogLambdas"
+    actions = ["lambda:InvokeFunction"]
     resources = [
       "arn:aws:lambda:${var.region}:${var.account_id}:function:${local.prober_name}",
       "arn:aws:lambda:${var.region}:${var.account_id}:function:${local.notifier_name}",

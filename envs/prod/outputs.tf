@@ -81,3 +81,12 @@ output "agent_vector_bucket" {
 output "agent_vector_index" {
   value = module.vectors.index_name
 }
+
+# M8 (watchdog).
+output "watchdog_alerts_topic_arn" {
+  value = module.watchdog.alerts_topic_arn
+}
+
+output "watchdog_dashboard" {
+  value = module.watchdog.dashboard_name
+}

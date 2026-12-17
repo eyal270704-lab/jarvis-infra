@@ -7,3 +7,8 @@ AVD-AWS-0132
 
 # CloudTrail log files encrypted with a CMK: same reason as above.
 AVD-AWS-0015
+
+# SNS topic for the watchdog alarms (M8, modules/aws_watchdog): not KMS-encrypted
+# because CloudWatch cannot publish to a topic under the AWS-managed key, and a
+# customer key is $1 a month. Alarm names only travel through it.
+AVD-AWS-0095

@@ -74,3 +74,9 @@ variable "agent_package_version_id" {
   type        = string
   default     = ""
 }
+
+variable "watchdog_alert_email" {
+  description = "Backup address for the watchdog's SNS email subscription (M8). Personal data: TF_VAR_watchdog_alert_email (a GitHub secret in CI). Empty = no email subscription."
+  type        = string
+  default     = ""
+}

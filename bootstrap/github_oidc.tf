@@ -98,11 +98,23 @@ data "aws_iam_policy_document" "plan_no_secrets" {
       "ssm:GetParameter*",
       "secretsmanager:GetSecretValue",
       "kms:Decrypt",
-      "lambda:GetFunction",
-      "lambda:GetFunctionConfiguration",
       "ecs:DescribeTaskDefinition",
     ]
     resources = ["*"]
+  }
+
+  # Lambda env vars can hold secrets, so the plan role still can't read them,
+  # except the M8 watchdog functions: their env holds only SSM parameter names
+  # (secrets are read from /jarvis/watchdog at run time), and the provider
+  # can't refresh a managed function without GetFunction (every PR plan failed).
+  statement {
+    sid    = "DenyLambdaReadsExceptWatchdog"
+    effect = "Deny"
+    actions = [
+      "lambda:GetFunction",
+      "lambda:GetFunctionConfiguration",
+    ]
+    not_resources = ["arn:aws:lambda:*:*:function:jarvis-watchdog-*"]
   }
 }
 

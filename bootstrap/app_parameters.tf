@@ -24,6 +24,7 @@ locals {
     "env/claude-rc/JARVIS_RC"     = "0"
     "env/pcbridge/PC_BRIDGE"      = "0"
     "env/agent/AGENT_BRIDGE"      = "0"
+    "env/pcbridge/WATCHDOG_BEAT"  = "0"
   }
 }
 

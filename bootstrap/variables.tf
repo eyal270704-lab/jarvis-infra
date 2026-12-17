@@ -64,6 +64,7 @@ variable "app_parameters" {
     "env/pcbridge/BRIDGE_ANCHOR_ARN"     = "Roles Anywhere trust anchor ARN the bridge signs in against. Written by the envs/prod apply, not by hand."
     "env/pcbridge/BRIDGE_PROFILE_ARN"    = "Roles Anywhere profile ARN of the bridge (jarvis-pcbridge). Written by the envs/prod apply, not by hand."
     "env/pcbridge/BRIDGE_ROLE_ARN"       = "ARN of the bridge's role (jarvis-infra-pc-bridge). Written by the envs/prod apply, not by hand."
+    "env/pcbridge/WATCHDOG_BEAT"         = "1 = pcbridge sends the M8 watchdog heartbeat to CloudWatch (Jarvis/VPS, one call a minute), 0 = it does not. Created as 0; set 1 at M8 task 8.4."
     "env/pcbridge/PC_QUEUE_URL"          = "URL of the PC job queue (jarvis-pc-jobs). Written by the envs/prod apply, not by hand."
     "env/pcbridge/PC_MEDIA_BUCKET"       = "Name of the media bucket (jarvis-media-<account>). Written by the envs/prod apply, not by hand."
     "env/pcbridge/PC_BRIDGE"             = "1 = the pcbridge container sends PC jobs and serves download links, 0 = it idles. Created as 0; set 1 after the PC worker is installed (M5)."

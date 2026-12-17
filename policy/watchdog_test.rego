@@ -60,6 +60,14 @@ test_deny_statement_ignored if {
 	count(deny) == 0 with input as wd_policy("module.pc_identity.aws_iam_role_policy.bridge", [st])
 }
 
+test_prober_may_write_probe_namespace if {
+	count(deny) == 0 with input as wd_policy("module.watchdog.aws_iam_role_policy.prober", [put_ok("Jarvis/Probe")])
+}
+
+test_prober_may_not_write_vps_namespace if {
+	count(deny) == 1 with input as wd_policy("module.watchdog.aws_iam_role_policy.prober", [put_ok("Jarvis/VPS")])
+}
+
 test_watchdog_role_wildcard_fails if {
 	st := {"Effect": "Allow", "Action": "ssm:*", "Resource": "arn:aws:ssm:eu-central-1:111111111111:parameter/x"}
 	count(deny) == 1 with input as wd_policy("module.watchdog.aws_iam_role_policy.prober", [st])

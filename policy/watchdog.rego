@@ -76,6 +76,20 @@ deny contains msg if {
 	msg := sprintf("%s: allows %s without a cloudwatch:namespace condition of Jarvis/VPS, Jarvis/Probe or bedrock-agentcore; PutMetricData has no resource scope", [address, action])
 }
 
+# Per-role tightening (8.1 review nit): a policy inside module.watchdog (the prober)
+# may write Jarvis/Probe only. The global set above stays for the bridge
+# (Jarvis/VPS) and the AgentCore runtime (bedrock-agentcore).
+deny contains msg if {
+	some [address, st] in wd_allows
+	contains(address, "module.watchdog")
+	some action in wd_array(object.get(st, "Action", []))
+	reaches_put_metric(action)
+	values := wd_array(object.get(object.get(st, "Condition", {}), "StringEquals", {})["cloudwatch:namespace"])
+	some v in values
+	v != "Jarvis/Probe"
+	msg := sprintf("%s: a watchdog Lambda role may write the Jarvis/Probe namespace only (got %s)", [address, v])
+}
+
 # Allow + NotAction is already refused for every policy by bedrock_scope.rego, so it is
 # not repeated here (a second deny would make two messages for one statement).
 

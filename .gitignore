@@ -46,3 +46,6 @@ Thumbs.db
 # Python bytecode (the handler tests import files/jarvis-dock.py)
 __pycache__/
 *.pyc
+
+# Built by the watchdog module (zip of lambda/*.py)
+.build/

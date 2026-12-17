@@ -329,13 +329,38 @@ module "agent_vector_index_param" {
   aws_profile = var.aws_profile
 }
 
-# M8 task 8.1: the outside watchdog's alarms, alert topic and dashboard. The
-# heartbeat they read comes from the pcbridge role's PutMetricData grant (in
-# module.pc_identity). No Lambda yet (8.3); the two probe alarms wait for it.
+# M8 (the outside watchdog): task 8.1 made the alarms, alert topic and dashboard;
+# task 8.3 adds the prober and notifier Lambdas, the Scheduler and the probe
+# alarms. The heartbeat comes from the pcbridge role's PutMetricData grant (in
+# module.pc_identity). The Access service token is in module.edge; its id and
+# secret land in SSM below, in parameters bootstrap created as placeholders. The
+# ntfy.sh topic for the phone is the one value set by hand (task 8.4).
 module "watchdog" {
   source = "../../modules/aws_watchdog"
 
+  region               = var.aws_region
+  account_id           = data.aws_caller_identity.current.account_id
+  alert_email          = var.watchdog_alert_email
+  lambda_source_dir    = "${path.root}/../../lambda"
+  dashboard_url        = "${module.edge.app_url}/healthz"
+  ntfy_url             = "${module.edge.ntfy_url}/v1/health"
+  probe_alarms_enabled = true
+}
+
+module "watchdog_access_id_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "/jarvis/watchdog/access_client_id"
+  value       = module.edge.watchdog_client_id
   region      = var.aws_region
-  account_id  = data.aws_caller_identity.current.account_id
-  alert_email = var.watchdog_alert_email
+  aws_profile = var.aws_profile
+}
+
+module "watchdog_access_secret_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "/jarvis/watchdog/access_client_secret"
+  value       = module.edge.watchdog_client_secret
+  region      = var.aws_region
+  aws_profile = var.aws_profile
 }

@@ -149,6 +149,7 @@ jobs:
       TF_VAR_agent_package_key: ${{ vars.AGENT_PACKAGE_KEY }} # public: key of the researcher's code zip (empty until uploaded)
       TF_VAR_agent_package_version_id: ${{ vars.AGENT_PACKAGE_VERSION_ID }}
       TF_VAR_demo_saga_emails: ${{ secrets.DEMO_SAGA_EMAILS || '[]' }}
+      TF_VAR_watchdog_alert_email: ${{ secrets.WATCHDOG_ALERT_EMAIL || '' }} # personal: the SNS backup email (M8); empty = no subscription
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -211,6 +212,7 @@ jobs:
       TF_VAR_agent_package_key: ${{ vars.AGENT_PACKAGE_KEY }} # public: key of the researcher's code zip (empty until uploaded)
       TF_VAR_agent_package_version_id: ${{ vars.AGENT_PACKAGE_VERSION_ID }}
       TF_VAR_demo_saga_emails: ${{ secrets.DEMO_SAGA_EMAILS || '[]' }}
+      TF_VAR_watchdog_alert_email: ${{ secrets.WATCHDOG_ALERT_EMAIL || '' }} # personal: the SNS backup email (M8); empty = no subscription
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

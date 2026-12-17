@@ -76,12 +76,8 @@ deny contains msg if {
 	msg := sprintf("%s: allows %s without a cloudwatch:namespace condition of Jarvis/VPS or Jarvis/Probe; PutMetricData has no resource scope", [address, action])
 }
 
-# Allow + NotAction can grant PutMetricData without naming it.
-deny contains msg if {
-	some [address, st] in wd_allows
-	st.NotAction
-	msg := sprintf("%s: Allow with NotAction can grant PutMetricData without a namespace condition; list the actions", [address])
-}
+# Allow + NotAction is already refused for every policy by bedrock_scope.rego, so it is
+# not repeated here (a second deny would make two messages for one statement).
 
 # --- the watchdog's roles: no wildcard actions
 

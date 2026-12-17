@@ -78,6 +78,7 @@ lambda_role(name, inline) := {"resource_changes": [
 				"name": name,
 				"assume_role_policy": json.marshal({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "sts:AssumeRole", "Principal": {"Service": "lambda.amazonaws.com"}}]}),
 				"inline_policy": [],
+				"permissions_boundary": "arn:aws:iam::111111111111:policy/jarvis-infra-ci-workload-boundary",
 			},
 			"after_unknown": {},
 		},

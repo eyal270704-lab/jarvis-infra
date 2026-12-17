@@ -27,6 +27,10 @@ test_put_with_namespace_passes if {
 	count(deny) == 0 with input as wd_policy("module.pc_identity.aws_iam_role_policy.bridge", [put_ok("Jarvis/VPS")])
 }
 
+test_put_agentcore_namespace_passes if {
+	count(deny) == 0 with input as wd_policy("module.agentcore.aws_iam_role_policy.runtime", [put_ok("bedrock-agentcore")])
+}
+
 test_put_without_condition_fails if {
 	st := {"Effect": "Allow", "Action": "cloudwatch:PutMetricData", "Resource": "*"}
 	count(deny) == 1 with input as wd_policy("module.pc_identity.aws_iam_role_policy.bridge", [st])

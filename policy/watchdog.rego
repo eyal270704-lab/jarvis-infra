@@ -2,7 +2,7 @@
 #
 # 1. PutMetricData has no resource ARN, so the namespace condition is its whole
 #    scope. Any Allow that reaches cloudwatch:PutMetricData (named, or through
-#    cloudwatch:* / *) must pin cloudwatch:namespace to Jarvis/VPS or Jarvis/Probe,
+#    cloudwatch:* / *) must pin cloudwatch:namespace to Jarvis/VPS, Jarvis/Probe or bedrock-agentcore (the M7 runtime),
 #    so a stolen key can't write metrics into other namespaces.
 # 2. The watchdog's own roles (anything in module.watchdog, and every role a Lambda
 #    can assume) may not carry "*" or "service:*" actions.
@@ -15,7 +15,7 @@ import rego.v1
 
 wd_policy_types := {"aws_iam_role_policy", "aws_iam_policy"}
 
-wd_namespaces := {"Jarvis/VPS", "Jarvis/Probe"}
+wd_namespaces := {"Jarvis/VPS", "Jarvis/Probe", "bedrock-agentcore"}
 
 wd_managed contains rc if {
 	some rc in input.resource_changes
@@ -73,7 +73,7 @@ deny contains msg if {
 	some action in wd_array(object.get(st, "Action", []))
 	reaches_put_metric(action)
 	not namespace_pinned(st)
-	msg := sprintf("%s: allows %s without a cloudwatch:namespace condition of Jarvis/VPS or Jarvis/Probe; PutMetricData has no resource scope", [address, action])
+	msg := sprintf("%s: allows %s without a cloudwatch:namespace condition of Jarvis/VPS, Jarvis/Probe or bedrock-agentcore; PutMetricData has no resource scope", [address, action])
 }
 
 # Allow + NotAction is already refused for every policy by bedrock_scope.rego, so it is

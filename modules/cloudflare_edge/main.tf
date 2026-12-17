@@ -84,12 +84,13 @@ resource "cloudflare_zero_trust_access_policy" "owner" {
 # (not on ssh, not on the other apps), instead of any bypass. The token's id and
 # secret go to SSM through ssm_put_value in envs/prod; the secret is sensitive
 # everywhere (state is the only other place it lives).
-# Rotation: bump var.watchdog_token_generation (a new secret, same token id).
+# Rotation (v1): replace the token (terraform apply -replace=...watchdog); the new
+# id and secret reach SSM on the same apply. In-place secret rotation
+# (client_secret_version) also needs previous_client_secret_expires_at; left for later.
 resource "cloudflare_zero_trust_access_service_token" "watchdog" {
-  account_id            = var.account_id
-  name                  = "jarvis-watchdog-prober"
-  duration              = "8760h"
-  client_secret_version = var.watchdog_token_generation
+  account_id = var.account_id
+  name       = "jarvis-watchdog-prober"
+  duration   = "8760h"
 }
 
 resource "cloudflare_zero_trust_access_policy" "watchdog" {

@@ -20,6 +20,7 @@ If `ssh -Q kex` lists `mlkem768x25519-sha256`, put it first: `mlkem768x25519-sha
 ```
 sudo sshd -t && sudo systemctl restart ssh.service
 ```
+`restart ssh.service` is enough only because cloud-init disables `ssh.socket` on this host (check: `systemctl is-enabled ssh.socket` says `disabled`); with socket activation on, the socket would keep the old listener.
 Test from a NEW connection before closing the old one (through the tunnel, as usual):
 ```
 ssh -vv <host> true 2>&1 | grep -E 'kex: algorithm'

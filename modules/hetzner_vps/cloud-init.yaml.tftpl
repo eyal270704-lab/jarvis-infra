@@ -40,6 +40,10 @@ write_files:
       KbdInteractiveAuthentication no
       ListenAddress 127.0.0.1
       ListenAddress ::1
+      # Post-quantum hybrid key exchange first (M9 9.5). Ubuntu 24.04 ships OpenSSH 9.6:
+      # no mlkem768x25519 yet (9.9+), and sshd refuses to start on an unknown name,
+      # so only names 9.6 knows. See docs/runbooks/post-quantum-host.md.
+      KexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256
 
   # --- metadata guard: up before Docker, cloudflared or anything else runs
   - path: /etc/jarvis/metadata-guard.nft
@@ -167,7 +171,7 @@ runcmd:
   #    Switch to the plain service so ListenAddress above is what applies.
   - systemctl disable --now ssh.socket
   - systemctl enable ssh.service
-  - systemctl restart ssh.service
+  - sshd -t && systemctl restart ssh.service
   # 3. cloudflared from Cloudflare's signed apt repo. It starts once jarvis-secrets
   #    has written the token.
   - mkdir -p --mode=0755 /usr/share/keyrings

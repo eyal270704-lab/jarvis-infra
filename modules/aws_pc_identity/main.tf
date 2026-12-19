@@ -44,10 +44,18 @@ resource "tls_locally_signed_cert" "pc" {
   allowed_uses          = local.cert_uses
 }
 
+locals {
+  # One place to change the certificate key type (variable cert_key_type).
+  cert_key = {
+    ECDSA_P256 = { algorithm = "ECDSA", curve = "P256" }
+    ECDSA_P384 = { algorithm = "ECDSA", curve = "P384" }
+  }[var.cert_key_type]
+}
+
 # The bridge's certificate, same pattern as the server's (aws_vps_identity).
 resource "tls_private_key" "bridge" {
-  algorithm   = "ECDSA"
-  ecdsa_curve = "P256"
+  algorithm   = local.cert_key.algorithm
+  ecdsa_curve = local.cert_key.curve
 }
 
 resource "tls_cert_request" "bridge" {

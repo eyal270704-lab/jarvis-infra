@@ -24,6 +24,8 @@ The CreateSession patterns assume `detail.requestParameters.roleArn` and `detail
 
 ## Accepted behaviour
 - `-trail-tamper` also fires on Eyal's own legitimate `UpdateTrail` (bootstrap applies). Accepted: one extra phone alert per bootstrap apply.
+- Risk, not covered: `-trail-tamper` watches this region only. Global-endpoint calls land in us-east-1 and are not covered.
+- `-assume-role` matches the exact known role ARNs (`vps_role_arns` + `other_role_arns`), not a name prefix.
 - A `terraform plan` of this PR shows 2 in-place changes on the watchdog Lambda. They are pre-existing drift from `main` (M8 #23 not applied); the same 2 changes appear in PRs #24 and #25. Not caused here.
 
 ## Post-apply checklist

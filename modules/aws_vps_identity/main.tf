@@ -76,6 +76,24 @@ resource "aws_rolesanywhere_trust_anchor" "this" {
   }
 }
 
+# M9 9.2 (docs/adr/0008): the second anchor, from the offline CA's certificate.
+# Terraform holds no key for it and signs nothing under it: leaf certificates are
+# signed offline (scripts/sign-csr.sh). Same CN as the old CA, so the trust
+# policies' issuer condition does not change; their SourceArn (trust-anchor/*)
+# already accepts it. The old anchor stays enabled until each identity is proven.
+resource "aws_rolesanywhere_trust_anchor" "offline" {
+  count   = var.offline_ca_cert_pem == "" ? 0 : 1
+  name    = "jarvis-${var.name}-offline"
+  enabled = true
+
+  source {
+    source_type = "CERTIFICATE_BUNDLE"
+    source_data {
+      x509_certificate_data = var.offline_ca_cert_pem
+    }
+  }
+}
+
 # Static trust policy (policy/iam_trust.rego rejects ones unknown at plan time,
 # and ci-apply may never edit a trust policy after creation). The trust anchor's
 # id isn't known before it exists, so aws:SourceArn is pinned to this account's

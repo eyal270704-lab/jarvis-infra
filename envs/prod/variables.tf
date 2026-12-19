@@ -63,6 +63,23 @@ variable "pc_csr_pem" {
   default     = ""
 }
 
+variable "offline_ca_cert_pem" {
+  description = "M9 9.2 (docs/adr/0008): certificate (public PEM) of the offline CA, CN jarvis-rolesanywhere-ca, made on the laptop. Repo variable OFFLINE_CA_CERT_PEM in CI (TF_VAR_offline_ca_cert_pem), terraform.tfvars locally. Empty = no second trust anchor (a merge with this empty is a no-op)."
+  type        = string
+  default     = ""
+}
+
+variable "offline_leaf_certs_pem" {
+  description = "Leaf certificates signed offline by scripts/sign-csr.sh, by CN (jarvis-1, jarvis-pcbridge, jarvis-pc, jarvis-agent). Public. Terraform signs nothing for them: it only checks the shape and echoes them in an output, so the hosts get them from there. Keys are made on each host. Empty map = none yet."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = alltrue([for cn, pem in var.offline_leaf_certs_pem : contains(["jarvis-1", "jarvis-pcbridge", "jarvis-pc", "jarvis-agent"], cn) && startswith(trimspace(pem), "-----BEGIN CERTIFICATE-----") && !strcontains(pem, "PRIVATE KEY")])
+    error_message = "offline_leaf_certs_pem: keys must be jarvis-1, jarvis-pcbridge, jarvis-pc or jarvis-agent; values must be PEM certificates, never keys."
+  }
+}
+
 variable "agent_package_key" {
   description = "Key (in the package bucket) of the researcher's code zip, uploaded by the owner once the app has built it. Repo variable AGENT_PACKAGE_KEY in CI (TF_VAR_agent_package_key), terraform.tfvars locally. Empty = the AgentCore Runtime is not created yet; the gateway, the identity and the index are."
   type        = string

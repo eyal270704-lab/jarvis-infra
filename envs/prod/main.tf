@@ -44,6 +44,8 @@ module "identity" {
   account_id           = data.aws_caller_identity.current.account_id
   ssm_prefix           = local.ssm_prefix
   allowed_source_cidrs = module.vps.source_cidrs
+
+  offline_ca_cert_pem = var.offline_ca_cert_pem # M9 9.2: empty = no second anchor
 }
 
 module "vps" {

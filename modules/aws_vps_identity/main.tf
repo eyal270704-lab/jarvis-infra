@@ -76,10 +76,11 @@ resource "aws_rolesanywhere_trust_anchor" "this" {
   }
 }
 
-# Static trust policy (policy/iam_trust.rego rejects ones unknown at plan time,
-# and ci-apply may never edit a trust policy after creation). The trust anchor's
-# id isn't known before it exists, so aws:SourceArn is pinned to this account's
-# trust anchors in this region, and the certificate to exactly our issuer and CN.
+# Trust policy (policy/iam_trust.rego rejects ones unknown at plan time, and
+# ci-apply may never edit a trust policy after creation). aws:SourceArn is pinned
+# to this anchor's exact ARN (M9 9.4; the id is known from state once the anchor
+# exists, so the first create of a role is rejected as unknown: create the anchor
+# first), and the certificate to exactly our issuer and CN.
 data "aws_iam_policy_document" "trust" {
   statement {
     actions = ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"]
@@ -88,9 +89,9 @@ data "aws_iam_policy_document" "trust" {
       identifiers = ["rolesanywhere.amazonaws.com"]
     }
     condition {
-      test     = "ArnLike"
+      test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:rolesanywhere:${var.region}:${var.account_id}:trust-anchor/*"]
+      values   = [aws_rolesanywhere_trust_anchor.this.arn]
     }
     condition {
       test     = "StringEquals"
@@ -172,4 +173,16 @@ resource "aws_rolesanywhere_profile" "this" {
   enabled          = true
   role_arns        = [aws_iam_role.this.arn]
   duration_seconds = 3600
+
+  # M9 9.4: the role policy again as a session policy, so a mistake in either one
+  # alone can't widen what the credentials do. The STS limit is 2048 characters of
+  # plain text; the plan fails here, before any credential breaks, if it grows past it.
+  session_policy = data.aws_iam_policy_document.permissions.json
+
+  lifecycle {
+    precondition {
+      condition     = length(jsonencode(jsondecode(data.aws_iam_policy_document.permissions.json))) <= 2048
+      error_message = "The session policy is over the 2048-character STS limit: shorten the role policy."
+    }
+  }
 }

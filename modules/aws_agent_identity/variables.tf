@@ -24,6 +24,16 @@ variable "ca_cert_pem" {
   type        = string
 }
 
+variable "trust_anchor_arn" {
+  description = "Exact ARN of the Roles Anywhere trust anchor (module.identity). Pinned as aws:SourceArn in the trust policy; known from state once the anchor exists."
+  type        = string
+
+  validation {
+    condition     = can(regex("^arn:aws:rolesanywhere:[a-z0-9-]+:[0-9]{12}:trust-anchor/[0-9a-f-]{36}$", var.trust_anchor_arn))
+    error_message = "trust_anchor_arn must be one exact trust anchor ARN, no wildcard."
+  }
+}
+
 variable "ca_common_name" {
   description = "The CA's CN. The trust policy pins it as the certificate issuer."
   type        = string

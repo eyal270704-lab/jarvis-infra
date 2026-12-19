@@ -358,7 +358,9 @@ module "identity_alarm" {
   account_id             = data.aws_caller_identity.current.account_id
   vps_role_arns          = [module.identity.role_arn, module.pc_identity.bridge_role_arn, module.agent_identity.role_arn]
   other_role_arns        = [module.pc_identity.pc_role_arn]
-  allowed_source_ips     = [module.vps.ipv4]
+  # IPv4 plus the server's IPv6 (Hetzner gives the host ::1 of its /64; add more
+  # through var.identity_extra_source_ips if the lookup-events check shows another).
+  allowed_source_ips = concat([module.vps.ipv4, cidrhost(module.vps.ipv6_network, 1)], var.identity_extra_source_ips)
   notifier_function_name = module.watchdog.notifier_function_name
   notifier_function_arn  = module.watchdog.notifier_function_arn
 }

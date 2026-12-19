@@ -1,7 +1,8 @@
 # aws_identity_alarm (M9 9.6)
 
 CloudTrail management event -> EventBridge rule (default bus) -> own SNS topic -> the M8 notifier Lambda -> ntfy.sh -> phone.
-Rules: `jarvis-infra-identity-unpinned-source`, `-unknown-role`, `-trail-tamper`.
+Rules: `jarvis-infra-identity-unpinned-source`, `-unknown-role`, `-assume-role`, `-trail-tamper`.
+`-assume-role` covers STS `AssumeRole` of any `jarvis-infra-*` role from a source other than Roles Anywhere itself or the allow-list.
 
 **Cost:** management events on the default bus are free; rule matches, SNS and the Lambda invocation are cents at this volume (a few events a day). No CloudWatch Logs, no KMS key. Estimate: under $0.1 / month.
 
@@ -14,7 +15,8 @@ The CreateSession patterns assume `detail.requestParameters.roleArn` and `detail
       --lookup-attributes AttributeKey=EventName,AttributeValue=CreateSession --max-results 3
 
 - If `requestParameters.roleArn` is missing, the two CreateSession rules never match: drop that condition.
-- Check which address the server shows (IPv4 or IPv6). EventBridge cannot negate a CIDR, so `allowed_source_ips` is a list of exact addresses; add the IPv6 one if it appears, or the server alarms on every session.
+- Check which address the server shows. `allowed_source_ips` is a list of exact addresses (EventBridge cannot negate a CIDR) and holds both families: the server's IPv4 and its IPv6 `::1` (`cidrhost(ipv6_network, 1)`). If `sourceIPAddress` in the real event is neither, add it to `identity_extra_source_ips` in `envs/prod`, or the server alarms on every session.
+- For `-assume-role`, check an `AssumeRole` event (`EventName=AssumeRole`) for the same `requestParameters.roleArn`; if Roles Anywhere sessions show another `sourceIPAddress` than `rolesanywhere.amazonaws.com`, add that value to the rule.
 
 ## Test (no attacker traffic)
 - Pattern: `aws events test-event-pattern --event-pattern file://pattern.json --event file://event.json` with a copy of a real event.

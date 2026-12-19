@@ -7,6 +7,9 @@
 #   unpinned_source  Roles Anywhere CreateSession for a role that is pinned to the
 #                    VPS, from an IP that is not on the allow-list.
 #   unknown_role     CreateSession for any role that is not one of the four known.
+#   assume_role      STS AssumeRole of any jarvis-infra-* role from anything other than
+#                    Roles Anywhere itself or the allow-list (the roles' trust should
+#                    only allow Roles Anywhere, so a hit means a trust change or misuse).
 #   trail_tamper     CloudTrail StopLogging / DeleteTrail / UpdateTrail.
 #
 # The PC role roams (no IP pin), so it is not in vps_role_arns; it is covered by
@@ -49,6 +52,19 @@ locals {
           eventSource       = ["rolesanywhere.amazonaws.com"]
           eventName         = ["CreateSession"]
           requestParameters = { roleArn = [{ "anything-but" = local.all_roles }] }
+        }
+      }
+    }
+    assume_role = {
+      description = "STS AssumeRole of a jarvis-infra-* role from a source other than Roles Anywhere or the allow-list."
+      pattern = {
+        source        = ["aws.sts"]
+        "detail-type" = ["AWS API Call via CloudTrail"]
+        detail = {
+          eventSource       = ["sts.amazonaws.com"]
+          eventName         = ["AssumeRole"]
+          requestParameters = { roleArn = [{ prefix = "arn:aws:iam::${var.account_id}:role/jarvis-infra-" }] }
+          sourceIPAddress   = [{ "anything-but" = concat(["rolesanywhere.amazonaws.com"], var.allowed_source_ips) }]
         }
       }
     }

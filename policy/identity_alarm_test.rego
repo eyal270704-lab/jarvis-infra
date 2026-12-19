@@ -42,3 +42,21 @@ test_unknown_role_with_roles_passes if {
 test_unknown_role_empty_list_denied if {
 	count(deny) == 1 with input as ia_plan("unknown-role", ia_role([]))
 }
+
+ia_assume(events, list) := {"detail": {"eventName": events, "sourceIPAddress": [{"anything-but": list}]}}
+
+test_assume_role_passes if {
+	count(deny) == 0 with input as ia_plan("assume-role", ia_assume(["AssumeRole"], ["rolesanywhere.amazonaws.com", "203.0.113.7", "2001:db8::1"]))
+}
+
+test_assume_role_empty_list_denied if {
+	count(deny) == 1 with input as ia_plan("assume-role", ia_assume(["AssumeRole"], []))
+}
+
+test_assume_role_wrong_event_denied if {
+	count(deny) == 1 with input as ia_plan("assume-role", ia_assume(["CreateSession"], ["203.0.113.7"]))
+}
+
+test_unpinned_with_ipv4_and_ipv6_passes if {
+	count(deny) == 0 with input as ia_plan("unpinned-source", ia_ip(["203.0.113.7", "2001:db8::1"]))
+}

@@ -17,12 +17,17 @@ variable "other_role_arns" {
 }
 
 variable "allowed_source_ips" {
-  description = "Exact source IPs the VPS-pinned roles may be used from (EventBridge cannot negate a CIDR). The server's IPv4; add its IPv6 address if the credential helper uses it."
+  description = "Exact source addresses, IPv4 and IPv6, the VPS-pinned roles may be used from (EventBridge cannot negate a CIDR). Must hold every address family the server can reach AWS over; verify with the lookup-events check in the README."
   type        = list(string)
 
   validation {
     condition     = length(var.allowed_source_ips) > 0
     error_message = "An empty allow-list would alarm on every session."
+  }
+
+  validation {
+    condition     = length([for a in var.allowed_source_ips : a if !can(regex("^[0-9a-fA-F:.]+$", a))]) == 0
+    error_message = "Exact addresses only (IPv4 or IPv6), no CIDR ranges: EventBridge anything-but matches the string."
   }
 }
 

@@ -278,6 +278,27 @@ test_rolesanywhere_agent_cn_passes if {
 	count(deny) == 0 with input as role(ra_cn("jarvis-agent"))
 }
 
+test_rolesanywhere_drill_cn_passes if {
+	count(deny) == 0 with input as role(ra_cn("jarvis-drill"))
+}
+
+# The drill role (drill_enabled): ArnEquals pinned to the one offline anchor.
+test_rolesanywhere_drill_pinned_to_offline_anchor_passes if {
+	trust := ra_trust({
+		"ArnEquals": {"aws:SourceArn": ["arn:aws:rolesanywhere:eu-central-1:111111111111:trust-anchor/66666666-7777-8888-9999-000000000000"]},
+		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-drill", "aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca"},
+	})
+	count(deny) == 0 with input as role(trust)
+}
+
+test_rolesanywhere_drill_any_anchor_wildcard_fails if {
+	trust := ra_trust({
+		"ArnLike": {"aws:SourceArn": "arn:aws:rolesanywhere:eu-central-1:111111111111:trust-anchor/*"},
+		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-drill", "aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca"},
+	})
+	count(deny) >= 1 with input as role(trust)
+}
+
 test_rolesanywhere_agent_lookalike_cn_fails if {
 	count(deny) == 1 with input as role(ra_cn("jarvis-agents"))
 }

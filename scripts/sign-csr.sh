@@ -26,8 +26,15 @@ for f in "$ca_key" "$ca_cert" "$csr"; do [ -f "$f" ] || die "no such file: $f"; 
 
 # The CA key must not live in a git work tree (repo or vault).
 key_dir=$(cd "$(dirname "$ca_key")" && pwd)
-if git -C "$key_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  die "CA key is inside a git work tree ($key_dir): move it out of the repo and the vault"
+# Fail closed: only an exact "false", or git saying "not a git repository", passes.
+command -v git >/dev/null || die "git not found: cannot check the work-tree guard"
+if inside=$(git -C "$key_dir" rev-parse --is-inside-work-tree 2>/dev/null); then
+  [ "$inside" = "false" ] || die "CA key is inside a git work tree ($key_dir): move it out of the repo and the vault"
+else
+  case "$(git -C "$key_dir" rev-parse --git-dir 2>&1)" in
+    *"not a git repository"*) ;;
+    *) die "git work-tree check failed for $key_dir: refusing" ;;
+  esac
 fi
 grep -q "ENCRYPTED" "$ca_key" || die "CA key is not passphrase-encrypted: refusing"
 

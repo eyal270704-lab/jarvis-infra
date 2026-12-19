@@ -218,9 +218,10 @@ resource "aws_rolesanywhere_profile" "this" {
 
 # --------------------------------------------------- M9 9.7 compromise drill
 # A role with NO permissions (no policy attached, nothing to steal) that only the
-# throwaway CN jarvis-drill can assume. The anchor cannot be pinned in the trust
-# policy (its id is unknown at plan time and the OPA rule wants a static value),
-# so the old anchor's CA could also issue this CN: harmless, the role can do nothing.
+# throwaway CN jarvis-drill can assume. The trust is pinned to the exact offline
+# anchor's ARN (the drill must test the real path): the offline anchor must exist
+# first (offline_ca_cert_pem set and applied), else the policy is unknown at plan
+# time and policy/iam_trust.rego rejects it.
 data "aws_iam_policy_document" "drill_trust" {
   statement {
     actions = ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"]
@@ -229,9 +230,9 @@ data "aws_iam_policy_document" "drill_trust" {
       identifiers = ["rolesanywhere.amazonaws.com"]
     }
     condition {
-      test     = "ArnLike"
+      test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:rolesanywhere:${var.region}:${var.account_id}:trust-anchor/*"]
+      values   = compact([one(aws_rolesanywhere_trust_anchor.offline[*].arn)])
     }
     condition {
       test     = "StringEquals"
@@ -253,6 +254,13 @@ resource "aws_iam_role" "drill" {
   assume_role_policy   = data.aws_iam_policy_document.drill_trust.json
   permissions_boundary = local.boundary_arn
   max_session_duration = 3600
+
+  lifecycle {
+    precondition {
+      condition     = length(aws_rolesanywhere_trust_anchor.offline) == 1
+      error_message = "drill_enabled needs the offline trust anchor: set offline_ca_cert_pem and apply it first."
+    }
+  }
 }
 
 resource "aws_rolesanywhere_profile" "drill" {

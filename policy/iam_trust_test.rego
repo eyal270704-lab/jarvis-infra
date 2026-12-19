@@ -176,7 +176,7 @@ test_mutable_name_form_fails if {
 
 # ------------------------------------------------------------ Roles Anywhere
 
-anchors := "arn:aws:rolesanywhere:eu-central-1:111111111111:trust-anchor/*"
+anchors := "arn:aws:rolesanywhere:eu-central-1:111111111111:trust-anchor/11111111-2222-3333-4444-555555555555"
 
 ra_trust(conditions) := {"Version": "2012-10-17", "Statement": [{
 	"Effect": "Allow",
@@ -230,6 +230,30 @@ test_rolesanywhere_any_source_arn_fails if {
 		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1", "aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca"},
 	})
 	count(deny) == 1 with input as role(trust)
+}
+
+test_rolesanywhere_wildcard_anchor_fails if {
+	trust := ra_trust({
+		"ArnLike": {"aws:SourceArn": "arn:aws:rolesanywhere:eu-central-1:111111111111:trust-anchor/*"},
+		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1", "aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca"},
+	})
+	count(deny) == 1 with input as role(trust)
+}
+
+test_rolesanywhere_exact_arn_equals_passes if {
+	trust := ra_trust({
+		"ArnEquals": {"aws:SourceArn": anchors},
+		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1", "aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca"},
+	})
+	count(deny) == 0 with input as role(trust)
+}
+
+test_rolesanywhere_two_exact_arns_passes if {
+	trust := ra_trust({
+		"ArnEquals": {"aws:SourceArn": [anchors, "arn:aws:rolesanywhere:eu-central-1:111111111111:trust-anchor/66666666-7777-8888-9999-000000000000"]},
+		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1", "aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca"},
+	})
+	count(deny) == 0 with input as role(trust)
 }
 
 # One certificate CN per role, from the allowlist; the fixtures are shaped like

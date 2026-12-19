@@ -9,6 +9,12 @@
 set -euo pipefail
 cn=${1:-}; dir=${2:-.}
 case "$cn" in jarvis-1|jarvis-pcbridge|jarvis-agent|jarvis-drill) ;; *) echo "usage: $0 <jarvis-1|jarvis-pcbridge|jarvis-agent|jarvis-drill> [dir]" >&2; exit 2 ;; esac
+[ -d "$dir" ] || { echo "$dir: no such directory" >&2; exit 1; }
+# The key must not live in a git work tree (repo or vault); same guard as sign-csr.sh.
+dir_abs=$(cd "$dir" && pwd)
+if git -C "$dir_abs" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "$dir_abs is inside a git work tree: pick a directory outside the repo and the vault (e.g. /etc/jarvis/identity)" >&2; exit 1
+fi
 [ ! -e "$dir/$cn.key" ] || { echo "$dir/$cn.key exists: refusing to overwrite" >&2; exit 1; }
 umask 077
 openssl ecparam -name prime256v1 -genkey -noout -out "$dir/$cn.key"

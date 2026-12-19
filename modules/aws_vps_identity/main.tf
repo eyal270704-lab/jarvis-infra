@@ -94,10 +94,12 @@ resource "aws_rolesanywhere_trust_anchor" "offline" {
   }
 }
 
-# Static trust policy (policy/iam_trust.rego rejects ones unknown at plan time,
-# and ci-apply may never edit a trust policy after creation). The trust anchor's
-# id isn't known before it exists, so aws:SourceArn is pinned to this account's
-# trust anchors in this region, and the certificate to exactly our issuer and CN.
+# Trust policy (policy/iam_trust.rego rejects ones unknown at plan time, and
+# ci-apply may never edit a trust policy after creation). aws:SourceArn is pinned
+# to the exact ARNs of this identity's anchors (M9 9.4; the ids are known from
+# state once the anchors exist, so a role whose list changes is rejected as
+# unknown: create the anchor first, then run the Eyal-run trust apply,
+# docs/runbooks/trust-policy-change.md), and the certificate to exactly our issuer and CN.
 data "aws_iam_policy_document" "trust" {
   statement {
     actions = ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"]
@@ -106,9 +108,9 @@ data "aws_iam_policy_document" "trust" {
       identifiers = ["rolesanywhere.amazonaws.com"]
     }
     condition {
-      test     = "ArnLike"
+      test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:rolesanywhere:${var.region}:${var.account_id}:trust-anchor/*"]
+      values   = compact([aws_rolesanywhere_trust_anchor.this.arn, one(aws_rolesanywhere_trust_anchor.offline[*].arn)])
     }
     condition {
       test     = "StringEquals"
@@ -157,10 +159,17 @@ data "aws_iam_policy_document" "permissions" {
       values   = ["${local.param_arn_prefix}/*"]
     }
   }
+}
 
-  # The load-bearing control: a stolen certificate (or the CA key, which sits in
-  # Terraform state) yields credentials that do nothing anywhere but the server.
-  # Calls SSM makes to KMS on our behalf come from AWS, not from our IP.
+# The load-bearing control: a stolen certificate (or the CA key, which sits in
+# Terraform state) yields credentials that do nothing anywhere but the server.
+# Calls SSM makes to KMS on our behalf come from AWS, not from our IP.
+# Role policy only. The profile's session policy leaves this deny out: the CIDRs
+# come from the server, which needs the profile (a dependency cycle). A session
+# policy only narrows, so the role's deny still applies in full.
+data "aws_iam_policy_document" "role" {
+  source_policy_documents = [data.aws_iam_policy_document.permissions.json]
+
   statement {
     sid       = "DenyOffServer"
     effect    = "Deny"
@@ -182,7 +191,7 @@ data "aws_iam_policy_document" "permissions" {
 resource "aws_iam_role_policy" "this" {
   name   = "read-app-parameters"
   role   = aws_iam_role.this.id
-  policy = data.aws_iam_policy_document.permissions.json
+  policy = data.aws_iam_policy_document.role.json
 }
 
 resource "aws_rolesanywhere_profile" "this" {
@@ -190,4 +199,16 @@ resource "aws_rolesanywhere_profile" "this" {
   enabled          = true
   role_arns        = [aws_iam_role.this.arn]
   duration_seconds = 3600
+
+  # M9 9.4: the role policy again as a session policy, so a mistake in either one
+  # alone can't widen what the credentials do. The STS limit is 2048 characters of
+  # plain text; the plan fails here, before any credential breaks, if it grows past it.
+  session_policy = data.aws_iam_policy_document.permissions.json
+
+  lifecycle {
+    precondition {
+      condition     = length(jsonencode(jsondecode(data.aws_iam_policy_document.permissions.json))) <= 2048
+      error_message = "The session policy is over the 2048-character STS limit: shorten the role policy."
+    }
+  }
 }

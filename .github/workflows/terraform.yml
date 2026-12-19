@@ -150,6 +150,8 @@ jobs:
       TF_VAR_agent_package_version_id: ${{ vars.AGENT_PACKAGE_VERSION_ID }}
       TF_VAR_demo_saga_emails: ${{ secrets.DEMO_SAGA_EMAILS || '[]' }}
       TF_VAR_watchdog_alert_email: ${{ secrets.WATCHDOG_ALERT_EMAIL || '' }} # personal: the SNS backup email (M8); empty = no subscription
+      TF_VAR_offline_ca_cert_pem: ${{ vars.OFFLINE_CA_CERT_PEM || '' }} # public: the offline CA's certificate (M9 9.2); empty = no second anchor
+      TF_VAR_offline_leaf_certs_pem: ${{ vars.OFFLINE_LEAF_CERTS_PEM || '{}' }} # public: leaf certs signed offline, JSON map by CN
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -185,6 +187,16 @@ jobs:
         run: |
           terraform -chdir="$STACK_DIR" show -json tfplan > plan.json
           conftest test --policy policy plan.json
+      - name: trust change check (warns only)
+        run: |
+          # ci-apply is denied iam:UpdateAssumeRolePolicy (bootstrap/github_oidc.tf), so a trust
+          # change must be applied by Eyal first: docs/runbooks/trust-policy-change.md
+          changed="$(jq -r '[.resource_changes[]? | select(.type == "aws_iam_role" and (.change.actions | index("update")))
+                | select(.change.before.assume_role_policy != .change.after.assume_role_policy) | .address] | join(", ")' plan.json)"
+          if [ -n "$changed" ]; then
+            echo "::warning::TRUST CHANGE PENDING: Eyal-run admin apply first ($changed)"
+            echo "**TRUST CHANGE PENDING: Eyal-run admin apply first** ($changed). See docs/runbooks/trust-policy-change.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: plan summary
         run: |
           {
@@ -213,6 +225,8 @@ jobs:
       TF_VAR_agent_package_version_id: ${{ vars.AGENT_PACKAGE_VERSION_ID }}
       TF_VAR_demo_saga_emails: ${{ secrets.DEMO_SAGA_EMAILS || '[]' }}
       TF_VAR_watchdog_alert_email: ${{ secrets.WATCHDOG_ALERT_EMAIL || '' }} # personal: the SNS backup email (M8); empty = no subscription
+      TF_VAR_offline_ca_cert_pem: ${{ vars.OFFLINE_CA_CERT_PEM || '' }} # public: the offline CA's certificate (M9 9.2); empty = no second anchor
+      TF_VAR_offline_leaf_certs_pem: ${{ vars.OFFLINE_LEAF_CERTS_PEM || '{}' }} # public: leaf certs signed offline, JSON map by CN
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -276,5 +290,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/policy-data"
           echo "{\"allow_server_replace\": $ALLOW_REPLACE}" > "$RUNNER_TEMP/policy-data/run.json"
           conftest test --policy policy --data "$RUNNER_TEMP/policy-data" plan.json
+      - name: trust change check (fails before apply)
+        run: |
+          changed="$(jq -r '[.resource_changes[]? | select(.type == "aws_iam_role" and (.change.actions | index("update")))
+                | select(.change.before.assume_role_policy != .change.after.assume_role_policy) | .address] | join(", ")' plan.json)"
+          if [ -n "$changed" ]; then
+            echo "::error::TRUST CHANGE PENDING: Eyal-run admin apply first ($changed). ci-apply cannot update trust policies; nothing was applied. See docs/runbooks/trust-policy-change.md"
+            echo "**TRUST CHANGE PENDING: Eyal-run admin apply first** ($changed). Nothing was applied." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       - name: apply
         run: terraform -chdir="$STACK_DIR" apply -input=false -lock-timeout=5m tfplan

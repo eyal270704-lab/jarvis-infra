@@ -112,11 +112,11 @@ module "pc_queue" {
 module "pc_identity" {
   source = "../../modules/aws_pc_identity"
 
-  region                      = var.aws_region
   account_id                  = data.aws_caller_identity.current.account_id
   ca_private_key_pem          = module.identity.ca_private_key_pem
   ca_cert_pem                 = module.identity.ca_cert_pem
   ca_common_name              = module.identity.ca_common_name
+  trust_anchor_arns           = compact([module.identity.trust_anchor_arn, module.identity.offline_trust_anchor_arn])
   pc_csr_pem                  = var.pc_csr_pem
   queue_arn                   = module.pc_queue.queue_arn
   dlq_arn                     = module.pc_queue.dlq_arn
@@ -237,6 +237,7 @@ module "agent_identity" {
   ca_private_key_pem   = module.identity.ca_private_key_pem
   ca_cert_pem          = module.identity.ca_cert_pem
   ca_common_name       = module.identity.ca_common_name
+  trust_anchor_arns    = compact([module.identity.trust_anchor_arn, module.identity.offline_trust_anchor_arn])
   allowed_source_cidrs = module.vps.source_cidrs
   vector_bucket_name   = module.vectors.bucket_name
   vector_index_name    = module.vectors.index_name

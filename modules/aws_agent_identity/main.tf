@@ -118,10 +118,16 @@ data "aws_iam_policy_document" "agent" {
     ]
     resources = [local.vector_index_arn]
   }
+}
 
-  # The load-bearing control, as for the server's role: a stolen certificate (or the
-  # CA key in state) yields credentials that do nothing off the server. Calls AWS
-  # makes on our behalf don't come from our IP.
+# The load-bearing control, as for the server's role: a stolen certificate (or the
+# CA key in state) yields credentials that do nothing off the server. Calls AWS
+# makes on our behalf don't come from our IP. Role policy only: the session policy
+# leaves it out (the CIDRs come from the server, which needs the profile: a cycle),
+# and a session policy only narrows, so the role's deny still applies in full.
+data "aws_iam_policy_document" "agent_role" {
+  source_policy_documents = [data.aws_iam_policy_document.agent.json]
+
   statement {
     sid       = "DenyOffServer"
     effect    = "Deny"
@@ -143,7 +149,7 @@ data "aws_iam_policy_document" "agent" {
 resource "aws_iam_role_policy" "agent" {
   name   = "agent-bridge"
   role   = aws_iam_role.agent.id
-  policy = data.aws_iam_policy_document.agent.json
+  policy = data.aws_iam_policy_document.agent_role.json
 }
 
 # Start a run, and end its session early (memory is billed until the session ends).

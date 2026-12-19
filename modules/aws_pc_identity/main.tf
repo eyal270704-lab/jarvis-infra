@@ -269,12 +269,18 @@ data "aws_iam_policy_document" "bridge" {
       values   = ["state/*", "renders/*", "ig/*"]
     }
   }
+}
 
-  # Not "deny everything off the server": NotActions leaves s3:GetObject open
-  # from any IP, because a presigned URL is authorised as the bridge role from
-  # wherever it is opened (phone, Meta's fetcher). Every other call, SQS and S3
-  # writes included, works from the server's IPs only. Calls AWS makes on our
-  # behalf don't come from our IP (ViaAWSService).
+# Not "deny everything off the server": NotActions leaves s3:GetObject open
+# from any IP, because a presigned URL is authorised as the bridge role from
+# wherever it is opened (phone, Meta's fetcher). Every other call, SQS and S3
+# writes included, works from the server's IPs only. Calls AWS makes on our
+# behalf don't come from our IP (ViaAWSService).
+# Role policy only: the session policy leaves it out (the CIDRs come from the
+# server, which needs the profile: a cycle); a session policy only narrows.
+data "aws_iam_policy_document" "bridge_role" {
+  source_policy_documents = [data.aws_iam_policy_document.bridge.json]
+
   statement {
     sid         = "DenyOffServerExceptPresignedGets"
     effect      = "Deny"
@@ -296,7 +302,7 @@ data "aws_iam_policy_document" "bridge" {
 resource "aws_iam_role_policy" "bridge" {
   name   = "pc-bridge"
   role   = aws_iam_role.bridge.id
-  policy = data.aws_iam_policy_document.bridge.json
+  policy = data.aws_iam_policy_document.bridge_role.json
 }
 
 resource "aws_rolesanywhere_profile" "bridge" {

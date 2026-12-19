@@ -140,10 +140,17 @@ data "aws_iam_policy_document" "permissions" {
       values   = ["${local.param_arn_prefix}/*"]
     }
   }
+}
 
-  # The load-bearing control: a stolen certificate (or the CA key, which sits in
-  # Terraform state) yields credentials that do nothing anywhere but the server.
-  # Calls SSM makes to KMS on our behalf come from AWS, not from our IP.
+# The load-bearing control: a stolen certificate (or the CA key, which sits in
+# Terraform state) yields credentials that do nothing anywhere but the server.
+# Calls SSM makes to KMS on our behalf come from AWS, not from our IP.
+# Role policy only. The profile's session policy leaves this deny out: the CIDRs
+# come from the server, which needs the profile (a dependency cycle). A session
+# policy only narrows, so the role's deny still applies in full.
+data "aws_iam_policy_document" "role" {
+  source_policy_documents = [data.aws_iam_policy_document.permissions.json]
+
   statement {
     sid       = "DenyOffServer"
     effect    = "Deny"
@@ -165,7 +172,7 @@ data "aws_iam_policy_document" "permissions" {
 resource "aws_iam_role_policy" "this" {
   name   = "read-app-parameters"
   role   = aws_iam_role.this.id
-  policy = data.aws_iam_policy_document.permissions.json
+  policy = data.aws_iam_policy_document.role.json
 }
 
 resource "aws_rolesanywhere_profile" "this" {

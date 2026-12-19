@@ -21,3 +21,14 @@ The CreateSession patterns assume `detail.requestParameters.roleArn` and `detail
 ## Test (no attacker traffic)
 - Pattern: `aws events test-event-pattern --event-pattern file://pattern.json --event file://event.json` with a copy of a real event.
 - Delivery to the phone: `aws sns publish --topic-arn <topic_arn> --message '{"AlarmName":"jarvis-watchdog-identity-alarm","NewStateValue":"ALARM"}'`, then look for the notifier's ntfy log line.
+
+## Accepted behaviour
+- `-trail-tamper` also fires on Eyal's own legitimate `UpdateTrail` (bootstrap applies). Accepted: one extra phone alert per bootstrap apply.
+- A `terraform plan` of this PR shows 2 in-place changes on the watchdog Lambda. They are pre-existing drift from `main` (M8 #23 not applied); the same 2 changes appear in PRs #24 and #25. Not caused here.
+
+## Post-apply checklist
+1. For each rule, run a sample `CreateSession` event through its pattern (expect `"Result": true` for a source outside the allow-list or a role outside the four, `false` for an allowed one):
+   `aws events test-event-pattern --event-pattern "$(aws events describe-rule --name <rule> --query EventPattern --output text)" --event file://event.json`
+   Rules: `jarvis-infra-identity-unpinned-source`, `-unknown-role`, `-assume-role`, `-trail-tamper`.
+2. `aws cloudtrail lookup-events --region eu-central-1 --lookup-attributes AttributeKey=EventName,AttributeValue=CreateSession --max-results 3`: confirm `requestParameters.roleArn` exists and note the `sourceIPAddress` family (IPv4 or IPv6) the server uses; fix `identity_extra_source_ips` if it is not in the allow-list.
+3. `aws events list-rules --name-prefix jarvis-infra-identity`, then the `aws sns publish` test above.

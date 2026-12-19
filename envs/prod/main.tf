@@ -347,6 +347,22 @@ module "watchdog" {
   probe_alarms_enabled = true
 }
 
+# M9 9.6: alarm on role use from an unknown source, and on CloudTrail tampering.
+# Its own SNS topic, delivered by the watchdog's notifier Lambda (same path to the
+# phone). Confirm the event shape and the server's source address first:
+# modules/aws_identity_alarm/README.md.
+module "identity_alarm" {
+  source = "../../modules/aws_identity_alarm"
+
+  region                 = var.aws_region
+  account_id             = data.aws_caller_identity.current.account_id
+  vps_role_arns          = [module.identity.role_arn, module.pc_identity.bridge_role_arn, module.agent_identity.role_arn]
+  other_role_arns        = [module.pc_identity.pc_role_arn]
+  allowed_source_ips     = [module.vps.ipv4]
+  notifier_function_name = module.watchdog.notifier_function_name
+  notifier_function_arn  = module.watchdog.notifier_function_arn
+}
+
 module "watchdog_access_id_param" {
   source = "../../modules/ssm_put_value"
 

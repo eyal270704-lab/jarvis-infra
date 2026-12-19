@@ -110,7 +110,6 @@ module "pc_queue" {
 module "pc_identity" {
   source = "../../modules/aws_pc_identity"
 
-  region                      = var.aws_region
   account_id                  = data.aws_caller_identity.current.account_id
   ca_private_key_pem          = module.identity.ca_private_key_pem
   ca_cert_pem                 = module.identity.ca_cert_pem

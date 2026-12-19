@@ -1,8 +1,3 @@
-variable "region" {
-  description = "AWS region of the queue, the bucket and Roles Anywhere."
-  type        = string
-}
-
 variable "account_id" {
   description = "AWS account id (known at plan time, so the trust policies stay static)."
   type        = string

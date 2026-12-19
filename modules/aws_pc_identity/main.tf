@@ -23,7 +23,6 @@ locals {
   pc_role     = "jarvis-infra-jarvis-pc"
   bridge_role = "jarvis-infra-pc-bridge"
   boundary    = "arn:aws:iam::${var.account_id}:policy/jarvis-infra-ci-workload-boundary"
-  anchors     = "arn:aws:rolesanywhere:${var.region}:${var.account_id}:trust-anchor/*"
   cert_uses   = ["digital_signature", "client_auth"]
 }
 
@@ -72,7 +71,12 @@ resource "tls_locally_signed_cert" "bridge" {
 
 # Static trust policies (policy/iam_trust.rego rejects ones unknown at plan time,
 # and ci-apply may never edit a trust policy after creation): this account's
-# trust anchors, our issuer, and exactly one certificate CN per role.
+# trust anchor (exact ARN, M9 9.4), our issuer, and exactly one certificate CN per role.
+#
+# The PC role has no IP pin on purpose: the laptop roams (home, office, phone
+# hotspot), so any source address is a legitimate caller. What stands in for the
+# pin is the exact anchor, the exact CN and issuer, the permissions boundary, a
+# non-exportable key on the PC, and the session policy on its profile.
 data "aws_iam_policy_document" "trust_pc" {
   statement {
     actions = ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"]
@@ -81,9 +85,9 @@ data "aws_iam_policy_document" "trust_pc" {
       identifiers = ["rolesanywhere.amazonaws.com"]
     }
     condition {
-      test     = "ArnLike"
+      test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = [local.anchors]
+      values   = [var.trust_anchor_arn]
     }
     condition {
       test     = "StringEquals"
@@ -106,9 +110,9 @@ data "aws_iam_policy_document" "trust_bridge" {
       identifiers = ["rolesanywhere.amazonaws.com"]
     }
     condition {
-      test     = "ArnLike"
+      test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = [local.anchors]
+      values   = [var.trust_anchor_arn]
     }
     condition {
       test     = "StringEquals"
@@ -180,6 +184,17 @@ resource "aws_rolesanywhere_profile" "pc" {
   enabled          = true
   role_arns        = [aws_iam_role.pc.arn]
   duration_seconds = 3600
+  # M9 9.4: the role policy again as a session policy, so a mistake in either one
+  # alone can't widen what the credentials do. The STS limit is 2048 characters of
+  # plain text; the plan fails here, before any credential breaks, if it grows past it.
+  session_policy = data.aws_iam_policy_document.pc.json
+
+  lifecycle {
+    precondition {
+      condition     = length(jsonencode(jsondecode(data.aws_iam_policy_document.pc.json))) <= 2048
+      error_message = "The session policy is over the 2048-character STS limit: shorten the role policy."
+    }
+  }
 }
 
 # -------------------------------------------------------------- bridge role
@@ -254,12 +269,18 @@ data "aws_iam_policy_document" "bridge" {
       values   = ["state/*", "renders/*", "ig/*"]
     }
   }
+}
 
-  # Not "deny everything off the server": NotActions leaves s3:GetObject open
-  # from any IP, because a presigned URL is authorised as the bridge role from
-  # wherever it is opened (phone, Meta's fetcher). Every other call, SQS and S3
-  # writes included, works from the server's IPs only. Calls AWS makes on our
-  # behalf don't come from our IP (ViaAWSService).
+# Not "deny everything off the server": NotActions leaves s3:GetObject open
+# from any IP, because a presigned URL is authorised as the bridge role from
+# wherever it is opened (phone, Meta's fetcher). Every other call, SQS and S3
+# writes included, works from the server's IPs only. Calls AWS makes on our
+# behalf don't come from our IP (ViaAWSService).
+# Role policy only: the session policy leaves it out (the CIDRs come from the
+# server, which needs the profile: a cycle); a session policy only narrows.
+data "aws_iam_policy_document" "bridge_role" {
+  source_policy_documents = [data.aws_iam_policy_document.bridge.json]
+
   statement {
     sid         = "DenyOffServerExceptPresignedGets"
     effect      = "Deny"
@@ -281,7 +302,7 @@ data "aws_iam_policy_document" "bridge" {
 resource "aws_iam_role_policy" "bridge" {
   name   = "pc-bridge"
   role   = aws_iam_role.bridge.id
-  policy = data.aws_iam_policy_document.bridge.json
+  policy = data.aws_iam_policy_document.bridge_role.json
 }
 
 resource "aws_rolesanywhere_profile" "bridge" {
@@ -289,4 +310,15 @@ resource "aws_rolesanywhere_profile" "bridge" {
   enabled          = true
   role_arns        = [aws_iam_role.bridge.arn]
   duration_seconds = 3600
+  # M9 9.4: the role policy again as a session policy, so a mistake in either one
+  # alone can't widen what the credentials do. The STS limit is 2048 characters of
+  # plain text; the plan fails here, before any credential breaks, if it grows past it.
+  session_policy = data.aws_iam_policy_document.bridge.json
+
+  lifecycle {
+    precondition {
+      condition     = length(jsonencode(jsondecode(data.aws_iam_policy_document.bridge.json))) <= 2048
+      error_message = "The session policy is over the 2048-character STS limit: shorten the role policy."
+    }
+  }
 }

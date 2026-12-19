@@ -4,23 +4,25 @@
 # network, Terraform or the repo: the CA key stays encrypted on the laptop, outside
 # this repo and outside the vault, and openssl asks for its passphrase.
 #
-# Usage: scripts/sign-csr.sh <ca-key.pem> <ca-cert.pem> <host.csr> <days> [out.crt]
+# Usage: scripts/sign-csr.sh <ca-key.pem> <ca-cert.pem> <host.csr> <days|default> [out.crt]
 #   ca-key.pem   the encrypted CA private key (outside the repo)
 #   ca-cert.pem  the CA certificate (CN jarvis-rolesanywhere-ca)
 #   host.csr     the request made on the host (scripts/make-csr.sh)
-#   days         1..366 (Q-401: 180)
+#   days         1..180, or "default" (180). Q-401: 180 days is the most any leaf gets.
 # Output: the leaf certificate, default <host>.crt next to the CSR. Public.
 set -euo pipefail
 
+MAX_DAYS=180   # Q-401 (M9 9.3): default and ceiling
 ALLOWED_CNS=(jarvis-1 jarvis-pcbridge jarvis-pc jarvis-agent jarvis-drill)
 
 die() { echo "sign-csr.sh: $*" >&2; exit 1; }
 
 [ "$#" -ge 4 ] && [ "$#" -le 5 ] || die "usage: $0 <ca-key.pem> <ca-cert.pem> <host.csr> <days> [out.crt]"
 ca_key=$1; ca_cert=$2; csr=$3; days=$4
+[ "$days" != "default" ] || days=$MAX_DAYS
 command -v openssl >/dev/null || die "openssl not found"
 for f in "$ca_key" "$ca_cert" "$csr"; do [ -f "$f" ] || die "no such file: $f"; done
-[[ "$days" =~ ^[0-9]+$ ]] && [ "$days" -ge 1 ] && [ "$days" -le 366 ] || die "days must be 1..366"
+[[ "$days" =~ ^[0-9]+$ ]] && [ "$days" -ge 1 ] && [ "$days" -le "$MAX_DAYS" ] || die "days must be 1..$MAX_DAYS (or default)"
 
 # The CA key must not live in a git work tree (repo or vault).
 key_dir=$(cd "$(dirname "$ca_key")" && pwd)

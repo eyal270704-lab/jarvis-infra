@@ -94,6 +94,16 @@ resource "aws_rolesanywhere_trust_anchor" "offline" {
   }
 }
 
+# M9 9.3: revocation without deleting the anchor. The CRL is made offline
+# (scripts/make-crl.sh) and imported here; empty (the default) = no CRL.
+resource "aws_rolesanywhere_crl" "offline" {
+  count            = var.offline_ca_cert_pem != "" && var.offline_crl_pem != "" ? 1 : 0
+  name             = "jarvis-${var.name}-offline-crl"
+  enabled          = true
+  crl_data         = var.offline_crl_pem
+  trust_anchor_arn = aws_rolesanywhere_trust_anchor.offline[0].arn
+}
+
 # Static trust policy (policy/iam_trust.rego rejects ones unknown at plan time,
 # and ci-apply may never edit a trust policy after creation). The trust anchor's
 # id isn't known before it exists, so aws:SourceArn is pinned to this account's
@@ -190,4 +200,51 @@ resource "aws_rolesanywhere_profile" "this" {
   enabled          = true
   role_arns        = [aws_iam_role.this.arn]
   duration_seconds = 3600
+}
+
+# --------------------------------------------------- M9 9.7 compromise drill
+# A role with NO permissions (no policy attached, nothing to steal) that only the
+# throwaway CN jarvis-drill can assume. The anchor cannot be pinned in the trust
+# policy (its id is unknown at plan time and the OPA rule wants a static value),
+# so the old anchor's CA could also issue this CN: harmless, the role can do nothing.
+data "aws_iam_policy_document" "drill_trust" {
+  statement {
+    actions = ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"]
+    principals {
+      type        = "Service"
+      identifiers = ["rolesanywhere.amazonaws.com"]
+    }
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:rolesanywhere:${var.region}:${var.account_id}:trust-anchor/*"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/x509Subject/CN"
+      values   = ["jarvis-drill"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/x509Issuer/CN"
+      values   = [local.ca_common_name]
+    }
+  }
+}
+
+resource "aws_iam_role" "drill" {
+  count                = var.drill_enabled ? 1 : 0
+  name                 = "jarvis-infra-drill"
+  description          = "M9 9.7 drill: no permissions at all. Exists only while drill_enabled is true."
+  assume_role_policy   = data.aws_iam_policy_document.drill_trust.json
+  permissions_boundary = local.boundary_arn
+  max_session_duration = 3600
+}
+
+resource "aws_rolesanywhere_profile" "drill" {
+  count            = var.drill_enabled ? 1 : 0
+  name             = "jarvis-drill"
+  enabled          = true
+  role_arns        = [aws_iam_role.drill[0].arn]
+  duration_seconds = 900
 }

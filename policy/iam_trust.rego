@@ -204,11 +204,12 @@ issuer_pinned(st) if {
 	count(all_cond_values(st, ["StringLike", "StringNotEquals", "StringNotLike", "ForAnyValue:StringLike"], x509_issuer_key)) == 0
 }
 
+# One exact trust anchor (id = a UUID), never trust-anchor/* (M9 9.4).
 anchor_pinned(st) if {
 	arns := all_cond_values(st, ["ArnEquals", "ArnLike", "StringEquals", "StringLike"], "aws:SourceArn")
 	count(arns) > 0
 	every v in arns {
-		regex.match(`^arn:aws:rolesanywhere:[a-z0-9-]+:[0-9]{12}:trust-anchor/`, v)
+		regex.match(`^arn:aws:rolesanywhere:[a-z0-9-]+:[0-9]{12}:trust-anchor/[0-9a-f-]{36}$`, v)
 	}
 }
 
@@ -244,7 +245,7 @@ deny contains msg if {
 	some st in statements(rc)
 	trusts_rolesanywhere(st)
 	not anchor_pinned(st)
-	msg := sprintf("%s: trusts IAM Roles Anywhere but aws:SourceArn is not pinned to this account's trust anchors", [rc.address])
+	msg := sprintf("%s: trusts IAM Roles Anywhere but aws:SourceArn is not pinned to one exact trust anchor ARN (no wildcard)", [rc.address])
 }
 
 # ------------------------------------------------------- resource allowlist

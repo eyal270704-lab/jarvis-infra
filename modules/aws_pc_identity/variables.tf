@@ -1,8 +1,3 @@
-variable "region" {
-  description = "AWS region of the queue, the bucket and Roles Anywhere."
-  type        = string
-}
-
 variable "account_id" {
   description = "AWS account id (known at plan time, so the trust policies stay static)."
   type        = string
@@ -17,6 +12,16 @@ variable "ca_private_key_pem" {
 variable "ca_cert_pem" {
   description = "Certificate of that CA (public)."
   type        = string
+}
+
+variable "trust_anchor_arns" {
+  description = "Exact ARNs of the Roles Anywhere trust anchors (module.identity): the old one, plus the offline CA's once it exists (M9 9.2, docs/adr/0008). Pinned as aws:SourceArn in the trust policy; known from state once the anchors exist."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.trust_anchor_arns) >= 1 && length(var.trust_anchor_arns) <= 2 && alltrue([for a in var.trust_anchor_arns : can(regex("^arn:aws:rolesanywhere:[a-z0-9-]+:[0-9]{12}:trust-anchor/[0-9a-f-]{36}$", a))])
+    error_message = "trust_anchor_arns must be one or two exact trust anchor ARNs, no wildcard."
+  }
 }
 
 variable "ca_common_name" {

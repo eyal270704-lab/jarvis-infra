@@ -39,6 +39,11 @@ cn=$(printf '%s\n' "$subject" | sed -n 's/^ *commonName *= *//p')
 ok=0; for a in "${ALLOWED_CNS[@]}"; do [ "$cn" = "$a" ] && ok=1; done
 [ "$ok" -eq 1 ] || die "CN '$cn' is not in the allow-list (${ALLOWED_CNS[*]})"
 
+# Only EC P-256 / P-384 request keys (make-csr.sh makes P-256); no RSA, no odd curves.
+csr_text=$(openssl req -in "$csr" -noout -text)
+printf '%s\n' "$csr_text" | grep -q "Public Key Algorithm: id-ecPublicKey" || die "CSR key is not an EC key"
+printf '%s\n' "$csr_text" | grep -Eq "ASN1 OID: (prime256v1|secp384r1)" || die "CSR key curve must be P-256 or P-384"
+
 out=${5:-${csr%.csr}.crt}
 [ ! -e "$out" ] || die "$out exists: refusing to overwrite"
 

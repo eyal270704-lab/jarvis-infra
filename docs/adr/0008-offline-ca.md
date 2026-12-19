@@ -11,8 +11,11 @@ Options weighed: (a) a CA key made offline on the laptop, $0; (b) AWS Private CA
 ## Decision
 
 - A new CA key is made **offline on the laptop**, passphrase-encrypted, stored outside this repo and outside the vault. Terraform only ever sees the CA **certificate** (`offline_ca_cert_pem`) and the signed leaf certificates (public).
-- The CA keeps the CN `jarvis-rolesanywhere-ca`, so the trust policies' issuer condition does not change. Their `aws:SourceArn` (`trust-anchor/*`, or the exact ARNs once #24 lands) must accept both anchors during the overlap.
-- Every identity uses the PC pattern: the key is made on its host (`scripts/make-csr.sh`, or the Windows store for the PC), only the CSR leaves, and `scripts/sign-csr.sh` signs it offline: allow-listed CNs only, `CA:false`, `digitalSignature`, `clientAuth`, SHA-256, at most 366 days (180 by Q-401).
+- The CA keeps the CN `jarvis-rolesanywhere-ca`, so the trust policies' issuer condition does not change. Their `aws:SourceArn` is a list of the two exact ARNs (the old anchor and the offline one; `compact([old, offline])` in the identity modules) during the overlap. Changing it is a trust-policy change: it needs the Eyal-run admin trust apply first (`docs/runbooks/trust-policy-change.md`).
+- **The CRL covers only the offline anchor.** Roles Anywhere attaches a CRL to one anchor, so the old anchor (and its Terraform-held CA key) has no revocation until 9.2b removes it. 9.2b must follow soon after the identities are proven; do not leave the two anchors side by side.
+- The CA certificate is made with `pathlen:0` so it can sign leaves only, never another CA. Make it on the laptop (key outside the repo and the vault):
+  `openssl ecparam -name prime256v1 -genkey | openssl pkcs8 -topk8 -v2 aes-256-cbc -out ca.key` then `openssl req -x509 -new -key ca.key -sha256 -days 3650 -subj "/CN=jarvis-rolesanywhere-ca/O=jarvis" -addext "basicConstraints=critical,CA:true,pathlen:0" -addext "keyUsage=critical,keyCertSign,cRLSign" -out ca.crt`.
+- Every identity uses the PC pattern: the key is made on its host (`scripts/make-csr.sh`, or the Windows store for the PC), only the CSR leaves, and `scripts/sign-csr.sh` signs it offline: allow-listed CNs only, `CA:false`, `digitalSignature`, `clientAuth`, SHA-256, EC P-256 or P-384 CSR keys only, at most 366 days (180 by Q-401).
 - Terraform creates a second `aws_rolesanywhere_trust_anchor` from the CA certificate when the variable is set. With it empty (the default) the plan is unchanged.
 
 ## Migration (two anchors, nothing cut until proven)

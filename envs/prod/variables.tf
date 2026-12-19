@@ -69,12 +69,6 @@ variable "offline_ca_cert_pem" {
   default     = ""
 }
 
-variable "offline_crl_pem" {
-  description = "M9 9.3: CRL (public PEM) signed offline by scripts/make-crl.sh. Repo variable OFFLINE_CRL_PEM in CI (TF_VAR_offline_crl_pem), terraform.tfvars locally. Empty = no CRL. Needs offline_ca_cert_pem."
-  type        = string
-  default     = ""
-}
-
 variable "drill_enabled" {
   description = "M9 9.7 drill: true creates a no-permission role and profile for CN jarvis-drill. Repo variable DRILL_ENABLED (TF_VAR_drill_enabled). Back to false after the drill."
   type        = bool

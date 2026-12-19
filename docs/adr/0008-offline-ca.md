@@ -29,4 +29,4 @@ This PR does not move the identities' SSM parameters or cloud-init: those params
 - **Lockout:** a wrong CA certificate or a dropped old anchor cuts the server off from SSM. Mitigation: overlap, one identity at a time, old certs kept until proven, SSH and the tunnel independent of AWS.
 - **The laptop is now the root of trust:** a lost or unreadable CA key means issuing a new CA and repeating the overlap. Keep an encrypted backup offline (not in the repo, vault or cloud sync). Compromise of the laptop is the new worst case, so signing happens in a throwaway shell, and certificates stay short-lived.
 - **Renewal is manual:** one signing per identity every 180 days (rotation tasks exist in the vault; the runbook is M9 9.3).
-- **Public CRL/revocation:** not in this change; 9.3 adds a CRL signed by the same offline key.
+- **Public CRL/revocation:** not in this change; 9.3 adds a CRL signed by the same offline key (`scripts/make-crl.sh`), imported with the AWS CLI (`import-crl` / `update-crl`), not Terraform: the aws provider has no CRL resource.

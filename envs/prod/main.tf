@@ -46,7 +46,6 @@ module "identity" {
   allowed_source_cidrs = module.vps.source_cidrs
 
   offline_ca_cert_pem = var.offline_ca_cert_pem # M9 9.2: empty = no second anchor
-  offline_crl_pem     = var.offline_crl_pem     # M9 9.3: empty = no CRL
   drill_enabled       = var.drill_enabled       # M9 9.7: false = no drill role
 }
 

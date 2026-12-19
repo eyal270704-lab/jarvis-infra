@@ -57,8 +57,3 @@ output "drill_profile_arn" {
   description = "The drill profile; null unless drill_enabled."
   value       = one(aws_rolesanywhere_profile.drill[*].arn)
 }
-
-output "offline_crl_arn" {
-  description = "The imported CRL (M9 9.3); null until offline_crl_pem is set."
-  value       = one(aws_rolesanywhere_crl.offline[*].arn)
-}

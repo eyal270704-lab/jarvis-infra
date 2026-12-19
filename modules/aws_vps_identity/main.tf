@@ -94,15 +94,8 @@ resource "aws_rolesanywhere_trust_anchor" "offline" {
   }
 }
 
-# M9 9.3: revocation without deleting the anchor. The CRL is made offline
-# (scripts/make-crl.sh) and imported here; empty (the default) = no CRL.
-resource "aws_rolesanywhere_crl" "offline" {
-  count            = var.offline_ca_cert_pem != "" && var.offline_crl_pem != "" ? 1 : 0
-  name             = "jarvis-${var.name}-offline-crl"
-  enabled          = true
-  crl_data         = var.offline_crl_pem
-  trust_anchor_arn = aws_rolesanywhere_trust_anchor.offline[0].arn
-}
+# M9 9.3: the CRL for the offline anchor is NOT Terraform-managed (the aws provider
+# has no CRL resource): Eyal imports it with the CLI, see scripts/make-crl.sh.
 
 # Static trust policy (policy/iam_trust.rego rejects ones unknown at plan time,
 # and ci-apply may never edit a trust policy after creation). The trust anchor's

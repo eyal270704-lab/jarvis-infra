@@ -2,14 +2,15 @@
 # OFFLINE. Make the certificate revocation list (CRL) for the offline CA (docs/adr/0008, M9 9.3).
 # Run on the laptop only. openssl is the only dependency. Nothing here touches the network,
 # Terraform or the repo: the CA key stays encrypted outside this repo and the vault, and
-# openssl asks for its passphrase. The CRL is public; give it to Terraform as offline_crl_pem.
+# openssl asks for its passphrase. The CRL is public (PEM). It is imported with the AWS CLI,
+# not Terraform; the script prints the exact command at the end.
 #
 # Usage: scripts/make-crl.sh <ca-key.pem> <ca-cert.pem> <revoked-serials.txt> <out.crl.pem> [next-update-days]
 #   revoked-serials.txt  one certificate serial in hex per line (openssl x509 -noout -serial),
 #                        blank lines and # comments allowed. An empty file makes the first, empty CRL.
 #                        Keep the whole history: every CRL lists every serial revoked so far.
 #   next-update-days     1..365, default 30. AWS ignores nextUpdate (it reads the list once, on
-#                        import), so this only matters to other tools; re-apply after each new CRL.
+#                        import), so this only matters to other tools; run update-crl after each new CRL.
 set -euo pipefail
 
 die() { echo "make-crl.sh: $*" >&2; exit 1; }
@@ -64,4 +65,13 @@ openssl ca -gencrl -config "$tmp/ca.cnf" -keyfile "$ca_key" -cert "$ca_cert" "${
 mv "$tmp/out.crl" "$out"
 
 openssl crl -in "$out" -noout -issuer -lastupdate -nextupdate
-echo "CRL with $n revoked serial(s) -> $out (public). Set it as offline_crl_pem and apply (Eyal)."
+cat <<EOF
+CRL with $n revoked serial(s) -> $out (public, PEM: the format Roles Anywhere requires).
+Next (Eyal, tier 3; the CRL is not in Terraform). Needs the offline trust anchor ARN
+(terraform output offline_trust_anchor_arn) and, on later runs, the CRL id.
+  First time:
+    aws rolesanywhere import-crl --name jarvis-offline-crl --crl-data fileb://$out --trust-anchor-arn <offline anchor ARN> --enabled
+  Later (a new CRL replaces the old one):
+    aws rolesanywhere update-crl --crl-id <id> --crl-data fileb://$out
+  Find the id / check it:  aws rolesanywhere list-crls
+EOF

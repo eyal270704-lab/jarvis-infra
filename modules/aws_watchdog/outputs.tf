@@ -7,6 +7,15 @@ output "dashboard_name" {
   value = aws_cloudwatch_dashboard.ops.dashboard_name
 }
 
+output "notifier_function_name" {
+  description = "The notifier Lambda; the M9 identity alarm subscribes it to its own topic."
+  value       = aws_lambda_function.notifier.function_name
+}
+
+output "notifier_function_arn" {
+  value = aws_lambda_function.notifier.arn
+}
+
 output "alarm_names" {
   value = concat(
     [

@@ -69,7 +69,7 @@ resource "tls_locally_signed_cert" "agent" {
 
 # ------------------------------------------------------------------- trust
 
-# Static (policy/iam_trust.rego): this account's trust anchors, our issuer, exactly
+# Static (policy/iam_trust.rego): the exact trust anchor (M9 9.4), our issuer, exactly
 # one certificate CN.
 data "aws_iam_policy_document" "trust" {
   statement {
@@ -79,9 +79,9 @@ data "aws_iam_policy_document" "trust" {
       identifiers = ["rolesanywhere.amazonaws.com"]
     }
     condition {
-      test     = "ArnLike"
+      test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:rolesanywhere:${var.region}:${var.account_id}:trust-anchor/*"]
+      values   = [var.trust_anchor_arn]
     }
     condition {
       test     = "StringEquals"
@@ -126,10 +126,16 @@ data "aws_iam_policy_document" "agent" {
     ]
     resources = [local.vector_index_arn]
   }
+}
 
-  # The load-bearing control, as for the server's role: a stolen certificate (or the
-  # CA key in state) yields credentials that do nothing off the server. Calls AWS
-  # makes on our behalf don't come from our IP.
+# The load-bearing control, as for the server's role: a stolen certificate (or the
+# CA key in state) yields credentials that do nothing off the server. Calls AWS
+# makes on our behalf don't come from our IP. Role policy only: the session policy
+# leaves it out (the CIDRs come from the server, which needs the profile: a cycle),
+# and a session policy only narrows, so the role's deny still applies in full.
+data "aws_iam_policy_document" "agent_role" {
+  source_policy_documents = [data.aws_iam_policy_document.agent.json]
+
   statement {
     sid       = "DenyOffServer"
     effect    = "Deny"
@@ -151,7 +157,7 @@ data "aws_iam_policy_document" "agent" {
 resource "aws_iam_role_policy" "agent" {
   name   = "agent-bridge"
   role   = aws_iam_role.agent.id
-  policy = data.aws_iam_policy_document.agent.json
+  policy = data.aws_iam_policy_document.agent_role.json
 }
 
 # Start a run, and end its session early (memory is billed until the session ends).
@@ -177,9 +183,29 @@ resource "aws_iam_role_policy" "runtime_invoke" {
   policy = data.aws_iam_policy_document.runtime_invoke[0].json
 }
 
+# Everything the role may do, as one document: the same two policies as above.
+data "aws_iam_policy_document" "session" {
+  source_policy_documents = concat(
+    [data.aws_iam_policy_document.agent.json],
+    var.runtime_enabled ? [data.aws_iam_policy_document.runtime_invoke[0].json] : [],
+  )
+}
+
 resource "aws_rolesanywhere_profile" "agent" {
   name             = local.cn
   enabled          = true
   role_arns        = [aws_iam_role.agent.arn]
   duration_seconds = 3600
+
+  # M9 9.4: the role policy again as a session policy, so a mistake in either one
+  # alone can't widen what the credentials do. The STS limit is 2048 characters of
+  # plain text; the plan fails here, before any credential breaks, if it grows past it.
+  session_policy = data.aws_iam_policy_document.session.json
+
+  lifecycle {
+    precondition {
+      condition     = length(jsonencode(jsondecode(data.aws_iam_policy_document.session.json))) <= 2048
+      error_message = "The session policy is over the 2048-character STS limit: shorten the role policy."
+    }
+  }
 }

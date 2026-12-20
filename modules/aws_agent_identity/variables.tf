@@ -71,3 +71,14 @@ variable "client_cert_validity_hours" {
   type        = number
   default     = 8760 # 1 year
 }
+
+variable "cert_key_type" {
+  description = "Key type of the certificate keys this module makes. ECDSA_P256 is today's; changing it replaces the keys and certs (a rotation, see docs/runbooks/post-quantum-host.md). The tls provider has no ML-DSA yet; adding it later is one entry in the map in main.tf."
+  type        = string
+  default     = "ECDSA_P256"
+
+  validation {
+    condition     = contains(["ECDSA_P256", "ECDSA_P384"], var.cert_key_type)
+    error_message = "cert_key_type must be ECDSA_P256 or ECDSA_P384 (the types Roles Anywhere and the tls provider both accept today)."
+  }
+}

@@ -1,9 +1,7 @@
 #cloud-config
 # First-boot setup. Runs once; see ignore_changes in main.tf.
 #
-# Secrets in this file: only the Roles Anywhere client key, which is worth
-# nothing off this server's IPs (docs/adr/0003). Every other secret (tunnel
-# token, deploy key, app tokens) is fetched from SSM at runtime.
+# Only secret here: the Roles Anywhere client key (docs/adr/0003); the rest come from SSM.
 package_update: true
 package_upgrade: true
 packages:
@@ -29,9 +27,7 @@ users:
       - ${ssh_public_key}
 
 write_files:
-  # sshd listens on loopback only: the one way in is ssh.<domain> through the
-  # tunnel, behind Cloudflare Access. The firewall already blocks port 22; this
-  # is the second lock.
+  # sshd on loopback only: in through the Cloudflare tunnel (firewall blocks 22 too).
   - path: /etc/ssh/sshd_config.d/10-jarvis.conf
     permissions: "0644"
     content: |
@@ -40,6 +36,7 @@ write_files:
       KbdInteractiveAuthentication no
       ListenAddress 127.0.0.1
       ListenAddress ::1
+      KexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256
 
   # --- metadata guard: up before Docker, cloudflared or anything else runs
   - path: /etc/jarvis/metadata-guard.nft
@@ -120,8 +117,7 @@ write_files:
     content: |
       ${indent(6, files["jarvis-deploy.timer"])}
 
-  # --- dock: ps, logs and restart of a few services, asked for by request files
-  # (jarvis-brain scripts/dock.py), so no container needs the Docker socket.
+  # --- dock: ps, logs, restart via request files (scripts/dock.py); no Docker socket
   - path: /usr/local/sbin/jarvis-dock
     permissions: "0755"
     encoding: gz+b64
@@ -167,7 +163,7 @@ runcmd:
   #    Switch to the plain service so ListenAddress above is what applies.
   - systemctl disable --now ssh.socket
   - systemctl enable ssh.service
-  - systemctl restart ssh.service
+  - sshd -t && systemctl restart ssh.service
   # 3. cloudflared from Cloudflare's signed apt repo. It starts once jarvis-secrets
   #    has written the token.
   - mkdir -p --mode=0755 /usr/share/keyrings

@@ -1,8 +1,3 @@
-variable "region" {
-  description = "AWS region of the queue, the bucket and Roles Anywhere."
-  type        = string
-}
-
 variable "account_id" {
   description = "AWS account id (known at plan time, so the trust policies stay static)."
   type        = string
@@ -17,6 +12,16 @@ variable "ca_private_key_pem" {
 variable "ca_cert_pem" {
   description = "Certificate of that CA (public)."
   type        = string
+}
+
+variable "trust_anchor_arn" {
+  description = "Exact ARN of the Roles Anywhere trust anchor (module.identity). Pinned as aws:SourceArn in the trust policy; known from state once the anchor exists."
+  type        = string
+
+  validation {
+    condition     = can(regex("^arn:aws:rolesanywhere:[a-z0-9-]+:[0-9]{12}:trust-anchor/[0-9a-f-]{36}$", var.trust_anchor_arn))
+    error_message = "trust_anchor_arn must be one exact trust anchor ARN, no wildcard."
+  }
 }
 
 variable "ca_common_name" {
@@ -59,4 +64,15 @@ variable "client_cert_validity_hours" {
   description = "Lifetime of the PC and bridge certificates. Renewed 30 days early (the plan then shows the certificate being replaced)."
   type        = number
   default     = 8760 # 1 year
+}
+
+variable "cert_key_type" {
+  description = "Key type of the certificate keys this module makes. ECDSA_P256 is today's; changing it replaces the keys and certs (a rotation, see docs/runbooks/post-quantum-host.md). The tls provider has no ML-DSA yet; adding it later is one entry in the map in main.tf."
+  type        = string
+  default     = "ECDSA_P256"
+
+  validation {
+    condition     = contains(["ECDSA_P256", "ECDSA_P384"], var.cert_key_type)
+    error_message = "cert_key_type must be ECDSA_P256 or ECDSA_P384 (the types Roles Anywhere and the tls provider both accept today)."
+  }
 }

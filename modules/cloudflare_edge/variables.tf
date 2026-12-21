@@ -72,6 +72,18 @@ variable "demo_saga_service" {
   default     = "http_status:503"
 }
 
+variable "demo_edu_subdomain" {
+  description = "Education platform demo: <demo_edu_subdomain>.<domain>, behind Access."
+  type        = string
+  default     = "demo-edu"
+}
+
+variable "demo_edu_service" {
+  description = "Where the tunnel sends education demo traffic on the server. Refuses until the site publishes."
+  type        = string
+  default     = "http_status:503"
+}
+
 variable "demo_saga_emails" {
   description = "Client emails Access lets into the Saga demo host only (the owner emails are added automatically)."
   type        = list(string)

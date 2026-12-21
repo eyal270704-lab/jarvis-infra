@@ -32,7 +32,7 @@ variable "allowed_source_cidrs" {
 variable "client_cert_validity_hours" {
   description = "Client certificate lifetime. Renewed automatically (see early renewal) and delivered to the server through SSM."
   type        = number
-  default     = 8760 # 1 year
+  default     = 4320 # 180 days (M9 9.3, Q-401)
 }
 
 variable "cert_key_type" {
@@ -55,4 +55,10 @@ variable "offline_ca_cert_pem" {
     condition     = var.offline_ca_cert_pem == "" || (startswith(trimspace(var.offline_ca_cert_pem), "-----BEGIN CERTIFICATE-----") && !strcontains(var.offline_ca_cert_pem, "PRIVATE KEY"))
     error_message = "offline_ca_cert_pem must be empty or a PEM certificate (-----BEGIN CERTIFICATE-----), never a key."
   }
+}
+
+variable "drill_enabled" {
+  description = "M9 9.7 compromise drill: true creates a role with NO permissions and a profile that trusts only CN jarvis-drill. Set it for the drill, then back to false."
+  type        = bool
+  default     = false
 }

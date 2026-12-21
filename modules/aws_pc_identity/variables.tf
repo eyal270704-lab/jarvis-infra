@@ -63,7 +63,7 @@ variable "bridge_allowed_source_cidrs" {
 variable "client_cert_validity_hours" {
   description = "Lifetime of the PC and bridge certificates. Renewed 30 days early (the plan then shows the certificate being replaced)."
   type        = number
-  default     = 8760 # 1 year
+  default     = 4320 # 180 days (M9 9.3, Q-401)
 }
 
 variable "cert_key_type" {

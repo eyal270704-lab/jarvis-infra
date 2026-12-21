@@ -189,7 +189,7 @@ cn_pinned(st) if {
 # bridge's and the agent bridge's (modules/aws_vps_identity, modules/aws_pc_identity,
 # modules/aws_agent_identity), all issued by our own CA. A new identity is a reviewed change to this list, so a trust policy
 # with a typo or a lookalike CN can't be applied by CI.
-allowed_x509_cns := {"jarvis-1", "jarvis-pc", "jarvis-pcbridge", "jarvis-agent"}
+allowed_x509_cns := {"jarvis-1", "jarvis-pc", "jarvis-pcbridge", "jarvis-agent", "jarvis-drill"}
 
 x509_issuer_key := "aws:PrincipalTag/x509Issuer/CN"
 

@@ -47,3 +47,13 @@ output "offline_trust_anchor_arn" {
   description = "The offline CA's trust anchor (M9 9.2); null until offline_ca_cert_pem is set."
   value       = one(aws_rolesanywhere_trust_anchor.offline[*].arn)
 }
+
+output "drill_role_arn" {
+  description = "The no-permission drill role (M9 9.7); null unless drill_enabled."
+  value       = one(aws_iam_role.drill[*].arn)
+}
+
+output "drill_profile_arn" {
+  description = "The drill profile; null unless drill_enabled."
+  value       = one(aws_rolesanywhere_profile.drill[*].arn)
+}

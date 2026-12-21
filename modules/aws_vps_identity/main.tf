@@ -102,6 +102,9 @@ resource "aws_rolesanywhere_trust_anchor" "offline" {
   }
 }
 
+# M9 9.3: the CRL for the offline anchor is NOT Terraform-managed (the aws provider
+# has no CRL resource): Eyal imports it with the CLI, see scripts/make-crl.sh.
+
 # Trust policy (policy/iam_trust.rego rejects ones unknown at plan time, and
 # ci-apply may never edit a trust policy after creation). aws:SourceArn is pinned
 # to the exact ARNs of this identity's anchors (M9 9.4; the ids are known from
@@ -219,4 +222,59 @@ resource "aws_rolesanywhere_profile" "this" {
       error_message = "The session policy is over the 2048-character STS limit: shorten the role policy."
     }
   }
+}
+
+# --------------------------------------------------- M9 9.7 compromise drill
+# A role with NO permissions (no policy attached, nothing to steal) that only the
+# throwaway CN jarvis-drill can assume. The trust is pinned to the exact offline
+# anchor's ARN (the drill must test the real path): the offline anchor must exist
+# first (offline_ca_cert_pem set and applied), else the policy is unknown at plan
+# time and policy/iam_trust.rego rejects it.
+data "aws_iam_policy_document" "drill_trust" {
+  statement {
+    actions = ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"]
+    principals {
+      type        = "Service"
+      identifiers = ["rolesanywhere.amazonaws.com"]
+    }
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:SourceArn"
+      values   = compact([one(aws_rolesanywhere_trust_anchor.offline[*].arn)])
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/x509Subject/CN"
+      values   = ["jarvis-drill"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:PrincipalTag/x509Issuer/CN"
+      values   = [local.ca_common_name]
+    }
+  }
+}
+
+resource "aws_iam_role" "drill" {
+  count                = var.drill_enabled ? 1 : 0
+  name                 = "jarvis-infra-drill"
+  description          = "M9 9.7 drill: no permissions at all. Exists only while drill_enabled is true."
+  assume_role_policy   = data.aws_iam_policy_document.drill_trust.json
+  permissions_boundary = local.boundary_arn
+  max_session_duration = 3600
+
+  lifecycle {
+    precondition {
+      condition     = length(aws_rolesanywhere_trust_anchor.offline) == 1
+      error_message = "drill_enabled needs the offline trust anchor: set offline_ca_cert_pem and apply it first."
+    }
+  }
+}
+
+resource "aws_rolesanywhere_profile" "drill" {
+  count            = var.drill_enabled ? 1 : 0
+  name             = "jarvis-drill"
+  enabled          = true
+  role_arns        = [aws_iam_role.drill[0].arn]
+  duration_seconds = 900
 }

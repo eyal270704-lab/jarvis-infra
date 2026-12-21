@@ -69,6 +69,12 @@ variable "offline_ca_cert_pem" {
   default     = ""
 }
 
+variable "drill_enabled" {
+  description = "M9 9.7 drill: true creates a no-permission role and profile for CN jarvis-drill. Repo variable DRILL_ENABLED (TF_VAR_drill_enabled). Back to false after the drill."
+  type        = bool
+  default     = false
+}
+
 variable "offline_leaf_certs_pem" {
   description = "Leaf certificates signed offline by scripts/sign-csr.sh, by CN (jarvis-1, jarvis-pcbridge, jarvis-pc, jarvis-agent). Public. Terraform signs nothing for them: it only checks the shape and echoes them in an output, so the hosts get them from there. Keys are made on each host. Empty map = none yet."
   type        = map(string)

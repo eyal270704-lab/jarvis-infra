@@ -102,3 +102,13 @@ output "offline_leaf_certs_pem" {
   description = "The leaf certificates signed offline, as given (public). Install each on its host next to the key made there."
   value       = var.offline_leaf_certs_pem
 }
+
+output "drill_role_arn" {
+  description = "M9 9.7 drill role (no permissions); null unless drill_enabled."
+  value       = module.identity.drill_role_arn
+}
+
+output "drill_profile_arn" {
+  description = "M9 9.7 drill profile; null unless drill_enabled."
+  value       = module.identity.drill_profile_arn
+}

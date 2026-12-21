@@ -69,7 +69,7 @@ variable "runtime_arn" {
 variable "client_cert_validity_hours" {
   description = "Lifetime of the certificate. Renewed 30 days early (the plan then shows it replaced)."
   type        = number
-  default     = 8760 # 1 year
+  default     = 4320 # 180 days (M9 9.3, Q-401)
 }
 
 variable "cert_key_type" {

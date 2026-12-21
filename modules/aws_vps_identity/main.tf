@@ -97,7 +97,7 @@ resource "aws_rolesanywhere_trust_anchor" "offline" {
   source {
     source_type = "CERTIFICATE_BUNDLE"
     source_data {
-      x509_certificate_data = var.offline_ca_cert_pem
+      x509_certificate_data = "${trimspace(replace(var.offline_ca_cert_pem, "\r", ""))}\n"
     }
   }
 }

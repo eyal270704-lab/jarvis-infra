@@ -97,3 +97,9 @@ variable "watchdog_alert_email" {
   type        = string
   default     = ""
 }
+
+variable "identity_extra_source_ips" {
+  description = "Extra exact addresses (IPv4 or IPv6) the server may call AWS from, on top of its IPv4 and IPv6 ::1. Used by the M9 identity alarm; fill from the lookup-events check."
+  type        = list(string)
+  default     = []
+}

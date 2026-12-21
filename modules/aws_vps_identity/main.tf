@@ -14,12 +14,20 @@ locals {
 
 # ------------------------------------------------------------------- the CA
 
+locals {
+  # One place to change the certificate key type (variable cert_key_type).
+  cert_key = {
+    ECDSA_P256 = { algorithm = "ECDSA", curve = "P256" }
+    ECDSA_P384 = { algorithm = "ECDSA", curve = "P384" }
+  }[var.cert_key_type]
+}
+
 # The CA key exists only in Terraform state (S3, encrypted, versioned). It signs
 # one certificate, for one CN, and that certificate is worth nothing off the
 # server's IPs (see the deny in the role policy below).
 resource "tls_private_key" "ca" {
-  algorithm   = "ECDSA"
-  ecdsa_curve = "P256"
+  algorithm   = local.cert_key.algorithm
+  ecdsa_curve = local.cert_key.curve
 }
 
 resource "tls_self_signed_cert" "ca" {
@@ -37,8 +45,8 @@ resource "tls_self_signed_cert" "ca" {
 # --------------------------------------------------------- the server's cert
 
 resource "tls_private_key" "client" {
-  algorithm   = "ECDSA"
-  ecdsa_curve = "P256"
+  algorithm   = local.cert_key.algorithm
+  ecdsa_curve = local.cert_key.curve
 }
 
 resource "tls_cert_request" "client" {

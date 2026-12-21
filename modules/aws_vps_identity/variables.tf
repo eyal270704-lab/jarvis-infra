@@ -35,6 +35,17 @@ variable "client_cert_validity_hours" {
   default     = 4320 # 180 days (M9 9.3, Q-401)
 }
 
+variable "cert_key_type" {
+  description = "Key type of the certificate keys this module makes. ECDSA_P256 is today's; changing it replaces the keys and certs (a rotation, see docs/runbooks/post-quantum-host.md). The tls provider has no ML-DSA yet; adding it later is one entry in the map in main.tf."
+  type        = string
+  default     = "ECDSA_P256"
+
+  validation {
+    condition     = contains(["ECDSA_P256", "ECDSA_P384"], var.cert_key_type)
+    error_message = "cert_key_type must be ECDSA_P256 or ECDSA_P384 (the types Roles Anywhere and the tls provider both accept today)."
+  }
+}
+
 variable "offline_ca_cert_pem" {
   description = "M9 9.2 (docs/adr/0008): the CERTIFICATE (public PEM, never a key) of the offline CA, made on the laptop with CN jarvis-rolesanywhere-ca. Empty = no second trust anchor, so a plan with this empty changes nothing. When set, a second anchor is created next to the old one and both stay enabled until the cleanup PR."
   type        = string

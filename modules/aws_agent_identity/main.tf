@@ -36,9 +36,17 @@ locals {
 
 # ------------------------------------------------------------- certificate
 
+locals {
+  # One place to change the certificate key type (variable cert_key_type).
+  cert_key = {
+    ECDSA_P256 = { algorithm = "ECDSA", curve = "P256" }
+    ECDSA_P384 = { algorithm = "ECDSA", curve = "P384" }
+  }[var.cert_key_type]
+}
+
 resource "tls_private_key" "agent" {
-  algorithm   = "ECDSA"
-  ecdsa_curve = "P256"
+  algorithm   = local.cert_key.algorithm
+  ecdsa_curve = local.cert_key.curve
 }
 
 resource "tls_cert_request" "agent" {

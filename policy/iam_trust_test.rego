@@ -248,6 +248,14 @@ test_rolesanywhere_exact_arn_equals_passes if {
 	count(deny) == 0 with input as role(trust)
 }
 
+test_rolesanywhere_two_exact_arns_passes if {
+	trust := ra_trust({
+		"ArnEquals": {"aws:SourceArn": [anchors, "arn:aws:rolesanywhere:eu-central-1:111111111111:trust-anchor/66666666-7777-8888-9999-000000000000"]},
+		"StringEquals": {"aws:PrincipalTag/x509Subject/CN": "jarvis-1", "aws:PrincipalTag/x509Issuer/CN": "jarvis-rolesanywhere-ca"},
+	})
+	count(deny) == 0 with input as role(trust)
+}
+
 # One certificate CN per role, from the allowlist; the fixtures are shaped like
 # the trust policies modules/aws_pc_identity emits.
 ra_cn(cn) := ra_trust({

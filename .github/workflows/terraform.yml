@@ -150,6 +150,8 @@ jobs:
       TF_VAR_agent_package_version_id: ${{ vars.AGENT_PACKAGE_VERSION_ID }}
       TF_VAR_demo_saga_emails: ${{ secrets.DEMO_SAGA_EMAILS || '[]' }}
       TF_VAR_watchdog_alert_email: ${{ secrets.WATCHDOG_ALERT_EMAIL || '' }} # personal: the SNS backup email (M8); empty = no subscription
+      TF_VAR_offline_ca_cert_pem: ${{ vars.OFFLINE_CA_CERT_PEM || '' }} # public: the offline CA's certificate (M9 9.2); empty = no second anchor
+      TF_VAR_offline_leaf_certs_pem: ${{ vars.OFFLINE_LEAF_CERTS_PEM || '{}' }} # public: leaf certs signed offline, JSON map by CN
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -223,6 +225,8 @@ jobs:
       TF_VAR_agent_package_version_id: ${{ vars.AGENT_PACKAGE_VERSION_ID }}
       TF_VAR_demo_saga_emails: ${{ secrets.DEMO_SAGA_EMAILS || '[]' }}
       TF_VAR_watchdog_alert_email: ${{ secrets.WATCHDOG_ALERT_EMAIL || '' }} # personal: the SNS backup email (M8); empty = no subscription
+      TF_VAR_offline_ca_cert_pem: ${{ vars.OFFLINE_CA_CERT_PEM || '' }} # public: the offline CA's certificate (M9 9.2); empty = no second anchor
+      TF_VAR_offline_leaf_certs_pem: ${{ vars.OFFLINE_LEAF_CERTS_PEM || '{}' }} # public: leaf certs signed offline, JSON map by CN
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

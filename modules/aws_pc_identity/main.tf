@@ -95,7 +95,7 @@ data "aws_iam_policy_document" "trust_pc" {
     condition {
       test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = [var.trust_anchor_arn]
+      values   = var.trust_anchor_arns
     }
     condition {
       test     = "StringEquals"
@@ -120,7 +120,7 @@ data "aws_iam_policy_document" "trust_bridge" {
     condition {
       test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = [var.trust_anchor_arn]
+      values   = var.trust_anchor_arns
     }
     condition {
       test     = "StringEquals"

@@ -84,11 +84,30 @@ resource "aws_rolesanywhere_trust_anchor" "this" {
   }
 }
 
+# M9 9.2 (docs/adr/0008): the second anchor, from the offline CA's certificate.
+# Terraform holds no key for it and signs nothing under it: leaf certificates are
+# signed offline (scripts/sign-csr.sh). Same CN as the old CA, so the trust
+# policies' issuer condition does not change; their SourceArn (trust-anchor/*)
+# already accepts it. The old anchor stays enabled until each identity is proven.
+resource "aws_rolesanywhere_trust_anchor" "offline" {
+  count   = var.offline_ca_cert_pem == "" ? 0 : 1
+  name    = "jarvis-${var.name}-offline"
+  enabled = true
+
+  source {
+    source_type = "CERTIFICATE_BUNDLE"
+    source_data {
+      x509_certificate_data = "${trimspace(replace(var.offline_ca_cert_pem, "\r", ""))}\n"
+    }
+  }
+}
+
 # Trust policy (policy/iam_trust.rego rejects ones unknown at plan time, and
 # ci-apply may never edit a trust policy after creation). aws:SourceArn is pinned
-# to this anchor's exact ARN (M9 9.4; the id is known from state once the anchor
-# exists, so the first create of a role is rejected as unknown: create the anchor
-# first), and the certificate to exactly our issuer and CN.
+# to the exact ARNs of this identity's anchors (M9 9.4; the ids are known from
+# state once the anchors exist, so a role whose list changes is rejected as
+# unknown: create the anchor first, then run the Eyal-run trust apply,
+# docs/runbooks/trust-policy-change.md), and the certificate to exactly our issuer and CN.
 data "aws_iam_policy_document" "trust" {
   statement {
     actions = ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"]
@@ -99,7 +118,7 @@ data "aws_iam_policy_document" "trust" {
     condition {
       test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = [aws_rolesanywhere_trust_anchor.this.arn]
+      values   = compact([aws_rolesanywhere_trust_anchor.this.arn, one(aws_rolesanywhere_trust_anchor.offline[*].arn)])
     }
     condition {
       test     = "StringEquals"

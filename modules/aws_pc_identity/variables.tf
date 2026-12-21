@@ -14,13 +14,13 @@ variable "ca_cert_pem" {
   type        = string
 }
 
-variable "trust_anchor_arn" {
-  description = "Exact ARN of the Roles Anywhere trust anchor (module.identity). Pinned as aws:SourceArn in the trust policy; known from state once the anchor exists."
-  type        = string
+variable "trust_anchor_arns" {
+  description = "Exact ARNs of the Roles Anywhere trust anchors (module.identity): the old one, plus the offline CA's once it exists (M9 9.2, docs/adr/0008). Pinned as aws:SourceArn in the trust policy; known from state once the anchors exist."
+  type        = list(string)
 
   validation {
-    condition     = can(regex("^arn:aws:rolesanywhere:[a-z0-9-]+:[0-9]{12}:trust-anchor/[0-9a-f-]{36}$", var.trust_anchor_arn))
-    error_message = "trust_anchor_arn must be one exact trust anchor ARN, no wildcard."
+    condition     = length(var.trust_anchor_arns) >= 1 && length(var.trust_anchor_arns) <= 2 && alltrue([for a in var.trust_anchor_arns : can(regex("^arn:aws:rolesanywhere:[a-z0-9-]+:[0-9]{12}:trust-anchor/[0-9a-f-]{36}$", a))])
+    error_message = "trust_anchor_arns must be one or two exact trust anchor ARNs, no wildcard."
   }
 }
 

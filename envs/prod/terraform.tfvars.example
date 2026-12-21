@@ -1,2 +1,6 @@
 # cp terraform.tfvars.example terraform.tfvars   (git-ignored)
 access_allowed_emails = ["you@example.com"]
+
+# M9 9.2: public certificates only, made offline (docs/adr/0008). Empty = off.
+# offline_ca_cert_pem    = "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n"
+# offline_leaf_certs_pem = { "jarvis-1" = "-----BEGIN CERTIFICATE-----\n...", "jarvis-pcbridge" = "..." }

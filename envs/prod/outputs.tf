@@ -90,3 +90,15 @@ output "watchdog_alerts_topic_arn" {
 output "watchdog_dashboard" {
   value = module.watchdog.dashboard_name
 }
+
+# M9 9.2 (docs/adr/0008). Public values. After #24 lands its exact SourceArn
+# becomes a list of both ARNs: the old anchor and offline_trust_anchor_arn.
+output "offline_trust_anchor_arn" {
+  description = "The offline CA's trust anchor; null until offline_ca_cert_pem is set. aws_signing_helper --trust-anchor-arn for the moved identities."
+  value       = module.identity.offline_trust_anchor_arn
+}
+
+output "offline_leaf_certs_pem" {
+  description = "The leaf certificates signed offline, as given (public). Install each on its host next to the key made there."
+  value       = var.offline_leaf_certs_pem
+}

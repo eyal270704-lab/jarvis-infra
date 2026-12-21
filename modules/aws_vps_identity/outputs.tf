@@ -42,3 +42,8 @@ output "ca_common_name" {
 output "role_name" {
   value = aws_iam_role.this.name
 }
+
+output "offline_trust_anchor_arn" {
+  description = "The offline CA's trust anchor (M9 9.2); null until offline_ca_cert_pem is set."
+  value       = one(aws_rolesanywhere_trust_anchor.offline[*].arn)
+}

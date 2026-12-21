@@ -45,3 +45,14 @@ variable "cert_key_type" {
     error_message = "cert_key_type must be ECDSA_P256 or ECDSA_P384 (the types Roles Anywhere and the tls provider both accept today)."
   }
 }
+
+variable "offline_ca_cert_pem" {
+  description = "M9 9.2 (docs/adr/0008): the CERTIFICATE (public PEM, never a key) of the offline CA, made on the laptop with CN jarvis-rolesanywhere-ca. Empty = no second trust anchor, so a plan with this empty changes nothing. When set, a second anchor is created next to the old one and both stay enabled until the cleanup PR."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.offline_ca_cert_pem == "" || (startswith(trimspace(var.offline_ca_cert_pem), "-----BEGIN CERTIFICATE-----") && !strcontains(var.offline_ca_cert_pem, "PRIVATE KEY"))
+    error_message = "offline_ca_cert_pem must be empty or a PEM certificate (-----BEGIN CERTIFICATE-----), never a key."
+  }
+}

@@ -33,6 +33,7 @@ module "edge" {
   ntfy_service        = "http://127.0.0.1:2586"
   site_service        = "http://127.0.0.1:3100"
   demo_saga_service   = "http://127.0.0.1:3101"
+  demo_edu_service    = "http://127.0.0.1:3103"
   bus_staging_service = "http://127.0.0.1:3102"
 }
 

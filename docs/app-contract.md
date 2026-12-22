@@ -257,6 +257,7 @@ Publish on loopback; cloudflared on the host is the only client.
 | ntfy | `127.0.0.1:2586:2586` (ntfy listens on `:2586`) | `https://ntfy.<domain>` | **none**: ntfy's own auth |
 | site (Tech Services landing page) | `127.0.0.1:3100:<container port>` | `https://services.<domain>` | None: public static page, no secrets |
 | saga-demo (client preview, fake data) | `127.0.0.1:3101:3101` | `https://demo-saga.<domain>` | Cloudflare Access (owner + `DEMO_SAGA_EMAILS`, this host only) |
+| edu-demo (education platform, teacher demo, invented data) | `127.0.0.1:3103:3103` | `https://demo-edu.<domain>` | Cloudflare Access (owner only) |
 | bus-staging (a bus app branch being tried) | `127.0.0.1:3102:3102` | `https://bus-staging.<domain>` | Cloudflare Access (owner only) |
 
 Docker's default bind address on this server is 127.0.0.1, so `"7777:7777"` also stays local.

@@ -243,6 +243,10 @@ deploy() {
     rm -f "$STATE/failed"
     write_status ok ""
     log "deployed"
+    # Old build cache fills the disk (9.5 GB on 2026-12-22). Every deploy builds every service, which marks the layers
+    # in use as used now, so a week without use means nothing needs them. Never prune without the filter: a rebuilt
+    # layer gives jarvis-claude:local a new id, and compose then recreates claude-rc.
+    docker builder prune --force --filter until=168h >/dev/null 2>&1 || log "could not prune the old build cache"
   else
     write_status failed "docker compose up failed"
     echo "$fp" >"$STATE/failed"

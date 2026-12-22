@@ -46,7 +46,8 @@ the rule of ADR 0003. It is why there are two applies: an image and the secret v
 | `edu-deploy` (GitHub, no key) | push images, change this service and these jobs, act as `edu-app` |
 
 GitHub gets `edu-deploy` only from the app repository's numeric id, its `main` branch, and a push or a manual
-run. **So whoever can put code on that `main` can read student data.** Protecting that branch is part of the setup.
+run. **So whoever can put code on that `main` can read student data.** Protecting that branch is part of the setup
+(the repository is private, where GitHub offers it only on a paid plan).
 
 ### 4. Data leaves on time
 - Backups and point-in-time recovery: 7 days, both in `me-west1`. Left unset, Cloud SQL puts backups in a
@@ -135,8 +136,8 @@ Sources: [Cloud SQL](https://cloud.google.com/sql/pricing), [Cloud Run](https://
 - Shared-CPU database, one zone, no SLA.
 
 ## What a person has to settle first
-1. **A Google Cloud project and a billing account**, and accepting Google's
-   [Cloud Data Processing Addendum](https://cloud.google.com/terms/data-processing-addendum) for it.
+1. **A Google Cloud project and a billing account.** Google's
+   [Cloud Data Processing Addendum](https://cloud.google.com/terms/data-processing-addendum) is part of that agreement; the school will want to read it.
 2. **The Ministry's answer**: must the data be in Israel, is a commercial cloud region there enough, and does it require a
    customer-managed key, a security standard or an approved-supplier listing.
 3. **A data processing agreement with the school**, naming Google as sub-processor (and Cloudflare, if the custom domain is used).

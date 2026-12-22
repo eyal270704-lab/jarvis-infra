@@ -25,9 +25,10 @@ locals {
   #
   # Sign-in limits count failures per visitor address, so the address must be real
   # and must not be the visitor's to choose. On run.app: uvicorn takes the last
-  # X-Forwarded-For entry that isn't Google's own (link-local) front end, which is
-  # the one Google wrote. CF-Connecting-IP is trusted only when Cloudflare is in
-  # front, because on run.app anyone can send that header.
+  # X-Forwarded-For entry that isn't Google's own (link-local) front end, which
+  # should be the one Google wrote; Google doesn't document it, so the runbook tests
+  # it (step 8). CF-Connecting-IP is trusted only when Cloudflare is in front,
+  # because on run.app anyone can send that header.
   env = {
     EDU_MODE            = "pilot"
     EDU_LLM             = "none"

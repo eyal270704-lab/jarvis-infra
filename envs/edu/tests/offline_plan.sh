@@ -37,7 +37,7 @@ check() {
   local name="$1"
   shift
   echo "== $name"
-  terraform plan -input=false -lock=false -var-file=terraform.tfvars.example -out="$work/tfplan" "$@" > "$work/plan.txt" ||
+  terraform plan -no-color -input=false -lock=false -var-file=terraform.tfvars.example -out="$work/tfplan" "$@" > "$work/plan.txt" ||
     { cat "$work/plan.txt"; return 1; }
   grep '^Plan:' "$work/plan.txt"
   terraform show -json "$work/tfplan" > "$work/plan.json"

@@ -253,6 +253,7 @@ deny contains msg if {
 # Providers this repo uses. A new one is a reviewed change to this list.
 allowed_providers := {
 	"registry.terraform.io/hashicorp/aws",
+	"registry.terraform.io/hashicorp/google", # envs/edu only, checked by policy/gcp_edu.rego
 	"registry.terraform.io/hashicorp/random",
 	"registry.terraform.io/hashicorp/tls",
 	"registry.terraform.io/hetznercloud/hcloud",

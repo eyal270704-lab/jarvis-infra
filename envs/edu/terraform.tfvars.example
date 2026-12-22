@@ -1,0 +1,20 @@
+# cp terraform.tfvars.example terraform.tfvars   (git-ignored)
+# CI plans this file as it is, without credentials, so keep it valid.
+project_id           = "your-edu-project"
+project_number       = "123456789012"
+github_repository_id = "1234567890"
+alert_email          = "you@example.com"
+billing_account      = "000000-000000-000000"
+monthly_budget       = 50
+
+# Second apply, once an image is pushed and the three secrets have values:
+# image = "me-west1-docker.pkg.dev/your-edu-project/edu/edu-agent@sha256:<digest>"
+
+# Lesson weeks, no cold starts (about $13 a month):
+# min_instances = 1
+
+# custom_domain = {
+#   hostname              = "class.example.com"
+#   cloudflare_account_id = "<account id>"
+#   cloudflare_zone_id    = "<zone id>"
+# }

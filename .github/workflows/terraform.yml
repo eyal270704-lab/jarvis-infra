@@ -67,7 +67,7 @@ jobs:
         run: terraform fmt -check -recursive -diff
       - name: validate
         run: |
-          for d in bootstrap envs/prod; do
+          for d in bootstrap envs/prod envs/edu; do
             terraform -chdir="$d" init -backend=false -input=false >/dev/null
             terraform -chdir="$d" validate
           done
@@ -109,10 +109,12 @@ jobs:
           fi
           grep -q "public access block" <<<"$out" || { echo "$out" >&2; echo "rejected, but not by the bucket rule" >&2; exit 1; }
           conftest test --policy policy policy/fixtures/plan_private_bucket.json
+      - name: edu stack plans without credentials and passes the policies
+        run: bash envs/edu/tests/offline_plan.sh
       - name: server scripts (shellcheck, python syntax)
         run: |
           command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck
-          shellcheck modules/hetzner_vps/files/*.sh modules/hetzner_vps/tests/*.sh
+          shellcheck modules/hetzner_vps/files/*.sh modules/hetzner_vps/tests/*.sh envs/edu/tests/*.sh
           python3 -m py_compile modules/hetzner_vps/files/*.py
       - name: watchdog Lambdas (python syntax, unit tests with fake clients)
         run: |

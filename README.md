@@ -20,6 +20,7 @@ The always-on budget is $5–10 a month.
 bootstrap/   human-applied: S3 state bucket, GitHub OIDC roles, budgets, CloudTrail, the SSM parameters
 modules/     hetzner_vps, cloudflare_edge, aws_vps_identity, aws_media, aws_queue, aws_pc_identity, aws_bedrock_invoke, aws_s3_vectors, aws_agentcore, aws_agent_identity, ssm_put_value (later: aws_watchdog)
 envs/prod/   the live stack, composed from modules
+envs/edu/    the education pilot on Google Cloud (modules gcp_edu_app, cloudflare_edu_domain): separate, applied by hand, not applied yet
 docs/adr/    architecture decision records
 docs/app-contract.md   what the server gives the app (jarvis-brain) and expects back
 ```
@@ -39,6 +40,7 @@ The app and its `deploy/compose.yaml` live in jarvis-brain; the server pulls and
 - Changes go through a PR: fmt, validate, tflint, trivy and `plan` on the PR, then `apply` on merge behind an environment approval.
 - Every plan passes a policy check (`policy/`, conftest): no IAM role may trust the GitHub OIDC provider unless `sub` is pinned to exact values for this repo; a role trusting Roles Anywhere must pin the issuer and one certificate CN from an allowlist (`jarvis-1`, `jarvis-pc`, `jarvis-pcbridge`, `jarvis-agent`); only allowlisted providers and IAM types, and nothing that creates principals behind Terraform's back (CloudFormation, Cloud Control). Every S3 bucket must block public access and have ACLs disabled (`policy/s3_private.rego`, with a failing fixture in CI). A policy that allows Bedrock must name its actions and full resource ARNs, never a wildcard, and no AWS-managed policy is attached (`policy/bedrock_scope.rego`).
 - The server deploys itself: a timer pulls jarvis-brain and runs `docker compose up -d --build`. Nothing connects in.
+- **`envs/edu` will hold children's data, so it has stricter rules** (ADR 0009, `policy/gcp_edu.rego`): everything in Tel Aviv, no public database, 7 days of backups, no secret values in state. CI plans it without any Google credential (`envs/edu/tests/offline_plan.sh`) and never applies it; the steps are in `docs/runbooks/edu-pilot.md`.
 
 ## Setup (once, before the first plan)
 1. **Cloudflare Zero Trust:** open Zero Trust in the dashboard once, pick a team name and

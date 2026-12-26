@@ -280,7 +280,8 @@ the metadata guard or hand a container the host (and the server's AWS key):
 `NET_ADMIN`, `BPF`; `devices`; named volumes with `driver_opts`.
 
 Host paths are an allowlist, checked after `realpath` (so no `..` and no symlinks out):
-- bind mounts: only `APP_DIR` (`/srv/jarvis-brain`) and below;
+- bind mounts: only `APP_DIR` (`/srv/jarvis-brain`) and below. One exception: the service `postgres` may mount
+  `/mnt/jarvis-brain-db`, the brain database's volume (that folder itself, not a path under it);
 - `secrets:` and `configs:` with `file:`: `APP_DIR` and below, or `/run/jarvis/secrets/`.
 
 Env files are not mounted at all: use `env_file:` with `${ENV_DIR}/<group>.env`. The check

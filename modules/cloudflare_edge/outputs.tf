@@ -35,3 +35,15 @@ output "watchdog_client_secret" {
   value       = cloudflare_zero_trust_access_service_token.watchdog.client_secret
   sensitive   = true
 }
+
+output "brain_client_id" {
+  description = "Access service token id for the brain hostname."
+  value       = cloudflare_zero_trust_access_service_token.brain.client_id
+  sensitive   = true
+}
+
+output "brain_client_secret" {
+  description = "Access service token secret for the brain hostname."
+  value       = cloudflare_zero_trust_access_service_token.brain.client_secret
+  sensitive   = true
+}

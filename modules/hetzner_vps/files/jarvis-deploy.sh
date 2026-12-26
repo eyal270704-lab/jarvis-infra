@@ -157,6 +157,7 @@ unsafe_paths() {
       under "$real" /run/jarvis/secrets && continue
       echo "$label: $src ($real) is outside $APP_DIR and /run/jarvis/secrets"
     else
+      [ "$label $real" = "postgres /mnt/jarvis-brain-db" ] && continue
       echo "$label: bind-mounts $src ($real), outside $APP_DIR"
     fi
   done < <(jq -j '

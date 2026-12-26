@@ -29,7 +29,7 @@ locals {
 }
 
 resource "aws_ssm_parameter" "app" {
-  for_each = var.app_parameters
+  for_each = merge(var.app_parameters, var.brain_app_parameters)
 
   name             = "/jarvis/app/${each.key}"
   description      = each.value
@@ -48,6 +48,18 @@ resource "aws_ssm_parameter" "watchdog" {
   for_each = var.watchdog_parameters
 
   name             = "/jarvis/watchdog/${each.key}"
+  description      = each.value
+  type             = "SecureString"
+  tier             = "Standard"
+  value_wo         = "placeholder: set with aws ssm put-parameter --overwrite"
+  value_wo_version = 1
+}
+
+# The brain database, what only the PC reads. Same rules as above.
+resource "aws_ssm_parameter" "brain" {
+  for_each = var.brain_parameters
+
+  name             = "/jarvis/brain/${each.key}"
   description      = each.value
   type             = "SecureString"
   tier             = "Standard"

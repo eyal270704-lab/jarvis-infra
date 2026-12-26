@@ -11,6 +11,7 @@ locals {
   demo_saga_host = "${var.demo_saga_subdomain}.${var.domain}"
   demo_edu_host  = "${var.demo_edu_subdomain}.${var.domain}"
   bus_stage_host = "${var.bus_staging_subdomain}.${var.domain}"
+  brain_host     = "${var.brain_subdomain}.${var.domain}"
 }
 
 # config_src = "cloudflare": the ingress rules live in Cloudflare (below), not in
@@ -57,6 +58,20 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
       { hostname = local.demo_saga_host, service = var.demo_saga_service },
       { hostname = local.demo_edu_host, service = var.demo_edu_service },
       { hostname = local.bus_stage_host, service = var.bus_staging_service },
+      # brainapi (jarvis-brain). cloudflared checks the Access JWT itself, so a request that did not pass this app's
+      # policy never reaches the port. brainapi refuses a body without Content-Length, hence no chunked encoding.
+      {
+        hostname = local.brain_host
+        service  = var.brain_service
+        origin_request = {
+          disable_chunked_encoding = true
+          access = {
+            required  = true
+            team_name = var.access_team_name
+            aud_tag   = [cloudflare_zero_trust_access_application.brain.aud]
+          }
+        }
+      },
       { hostname = local.ssh_host, service = "ssh://localhost:22" },
       { service = "http_status:404" }, # anything else: refuse
     ]
@@ -174,7 +189,43 @@ resource "cloudflare_zero_trust_access_application" "ssh" {
   policies                  = [{ id = cloudflare_zero_trust_access_policy.owner.id, precedence = 1 }]
 }
 
+# The brain database's API, for the PC only (a machine): its own app and its own service token, no login page and no
+# identity provider. Everyone else is stopped here, before the tunnel, where all traffic shares one address.
+resource "cloudflare_zero_trust_access_service_token" "brain" {
+  account_id = var.account_id
+  name       = "jarvis-brain-pc"
+  duration   = "8760h"
+}
+
+resource "cloudflare_zero_trust_access_policy" "brain" {
+  account_id = var.account_id
+  name       = "brain: the PC's service token"
+  decision   = "non_identity"
+  include    = [{ service_token = { token_id = cloudflare_zero_trust_access_service_token.brain.id } }]
+}
+
+resource "cloudflare_zero_trust_access_application" "brain" {
+  account_id                = var.account_id
+  name                      = "jarvis-brain"
+  type                      = "self_hosted"
+  domain                    = local.brain_host
+  app_launcher_visible      = false
+  service_auth_401_redirect = true
+  policies                  = [{ id = cloudflare_zero_trust_access_policy.brain.id, precedence = 1 }]
+}
+
 # -------------------------------------------------------------------- DNS
+
+resource "cloudflare_dns_record" "brain" {
+  zone_id    = var.zone_id
+  name       = local.brain_host
+  type       = "CNAME"
+  content    = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  proxied    = true
+  ttl        = 1
+  comment    = "jarvis tunnel brainapi (terraform)"
+  depends_on = [cloudflare_zero_trust_access_application.brain, cloudflare_zero_trust_tunnel_cloudflared_config.this]
+}
 
 # DNS last: a hostname resolves only after its Access app exists, so there is
 # no window in which the tunnel serves it without a login in front.

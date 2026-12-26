@@ -100,3 +100,34 @@ variable "watchdog_parameters" {
     error_message = "Names are lower_snake_case."
   }
 }
+
+# The brain database (jarvis-brain deploy/BRAIN-DB.md).
+variable "brain_app_parameters" {
+  description = "More SSM parameters under /jarvis/app/, same rules as app_parameters."
+  type        = map(string)
+  default = {
+    "env/brainapi/BRAINAPI_HASHES_RC"     = "SHA-256 of the rc client's brainapi token. Set by jarvis-brain deploy/brain/make_secrets.py."
+    "env/brainapi/BRAINAPI_HASHES_JOBS"   = "SHA-256 of the jobs client's brainapi token. Set by jarvis-brain deploy/brain/make_secrets.py."
+    "env/brainapi/BRAINAPI_HASHES_PC"     = "SHA-256 of the pc client's brainapi token. Set by jarvis-brain deploy/brain/make_secrets.py."
+    "env/brainapi/BRAINAPI_HASHES_DASH"   = "SHA-256 of the dash client's brainapi token. Set by jarvis-brain deploy/brain/make_secrets.py."
+    "env/brainapi/BRAINAPI_HASHES_LOOPS"  = "SHA-256 of the loops client's brainapi token. Set by jarvis-brain deploy/brain/make_secrets.py."
+    "env/brainapi/BRAINAPI_HASHES_EXPORT" = "SHA-256 of the export client's brainapi token. Set by jarvis-brain deploy/brain/make_secrets.py."
+    "env/brainapi/PGPASSWORD"             = "Password of the database role brain_app. brainapi only."
+    "env/brain-pg/POSTGRES_PASSWORD"      = "Postgres superuser password. The postgres container only."
+    "env/brain-owner/PGPASSWORD"          = "Password of the database role brain_owner. Migrations only."
+    "env/brain-rc/BRAINAPI_TOKEN"         = "The rc client's brainapi token. Its own file."
+    "env/brain-jobs/BRAINAPI_TOKEN"       = "The jobs client's brainapi token. Its own file."
+    "env/brain-dash/BRAINAPI_TOKEN"       = "The dash client's brainapi token. Its own file."
+    "env/brain-loops/BRAINAPI_TOKEN"      = "The loops client's brainapi token. Its own file."
+  }
+}
+
+variable "brain_parameters" {
+  description = "SSM parameters under /jarvis/brain/: what only the PC needs. Not under /jarvis/app: the server must never receive them."
+  type        = map(string)
+  default = {
+    "pc_token"             = "The PC's brainapi token. Set by jarvis-brain deploy/brain/make_secrets.py."
+    "access_client_id"     = "Access service token id of the brain hostname. Written by the envs/prod apply, not by hand."
+    "access_client_secret" = "Access service token secret of the brain hostname. Written by the envs/prod apply, not by hand."
+  }
+}

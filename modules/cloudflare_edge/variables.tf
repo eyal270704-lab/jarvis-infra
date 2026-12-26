@@ -120,3 +120,21 @@ variable "session_duration" {
   type        = string
   default     = "24h"
 }
+
+variable "brain_subdomain" {
+  description = "The brain database's API: <brain_subdomain>.<domain>, behind its own Access app."
+  type        = string
+  default     = "brain"
+}
+
+variable "brain_service" {
+  description = "Where the tunnel sends brain API traffic on the server."
+  type        = string
+  default     = "http_status:503"
+}
+
+variable "access_team_name" {
+  description = "Zero Trust team name (<name>.cloudflareaccess.com): cloudflared checks Access JWTs against it."
+  type        = string
+  sensitive   = true
+}

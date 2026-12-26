@@ -109,3 +109,14 @@ variable "identity_extra_source_ips" {
   type        = list(string)
   default     = []
 }
+
+variable "access_team_name" {
+  description = "Cloudflare Zero Trust team name. Repo secret ACCESS_TEAM_NAME."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]+$", var.access_team_name))
+    error_message = "Set the repo secret ACCESS_TEAM_NAME to the team name alone (no .cloudflareaccess.com)."
+  }
+}

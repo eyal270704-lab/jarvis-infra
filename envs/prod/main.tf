@@ -35,6 +35,8 @@ module "edge" {
   demo_saga_service   = "http://127.0.0.1:3101"
   demo_edu_service    = "http://127.0.0.1:3103"
   bus_staging_service = "http://127.0.0.1:3102"
+  brain_service       = "http://127.0.0.1:7791"
+  access_team_name    = var.access_team_name
 }
 
 module "identity" {
@@ -384,6 +386,24 @@ module "watchdog_access_secret_param" {
 
   name        = "/jarvis/watchdog/access_client_secret"
   value       = module.edge.watchdog_client_secret
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "brain_access_id_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "/jarvis/brain/access_client_id"
+  value       = module.edge.brain_client_id
+  region      = var.aws_region
+  aws_profile = var.aws_profile
+}
+
+module "brain_access_secret_param" {
+  source = "../../modules/ssm_put_value"
+
+  name        = "/jarvis/brain/access_client_secret"
+  value       = module.edge.brain_client_secret
   region      = var.aws_region
   aws_profile = var.aws_profile
 }

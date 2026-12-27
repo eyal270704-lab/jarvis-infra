@@ -251,6 +251,7 @@ data "aws_iam_policy_document" "bridge" {
       "${var.bucket_arn}/state/jobs/*",
       "${var.bucket_arn}/renders/*",
       "${var.bucket_arn}/ig/*",
+      "${var.bucket_arn}/backup/brain/*",
     ]
   }
 

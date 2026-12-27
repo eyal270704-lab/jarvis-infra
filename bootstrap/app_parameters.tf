@@ -30,7 +30,7 @@ locals {
 }
 
 resource "aws_ssm_parameter" "app" {
-  for_each = merge(var.app_parameters, var.brain_app_parameters)
+  for_each = merge(var.app_parameters, var.brain_app_parameters, var.brain_backup_parameters)
 
   name             = "/jarvis/app/${each.key}"
   description      = each.value

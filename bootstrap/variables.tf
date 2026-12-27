@@ -132,3 +132,14 @@ variable "brain_parameters" {
     "access_client_secret" = "Access service token secret of the brain hostname. Written by the envs/prod apply, not by hand."
   }
 }
+
+# The brain database's backups (jarvis-brain deploy/BRAIN-DB.md, step 10).
+variable "brain_backup_parameters" {
+  description = "More SSM parameters under /jarvis/app/, same rules as app_parameters: the env file of the brain-backup container."
+  type        = map(string)
+  default = {
+    "env/brain-backup/PGPASSWORD"           = "Password of the database role brain_backup (read-only, runs pg_dump). The brain-backup container only. Set by jarvis-brain deploy/brain/make_secrets.py."
+    "env/brain-backup/BRAIN_DRILL_PASSWORD" = "Password of the database role brain_drill (CREATEDB, no access to brain; the weekly restore drill). The brain-backup container only. Set by make_secrets.py."
+    "env/brain-backup/BRAIN_BACKUP_KEY"     = "Key that seals the brain backups: base64 of 32 random bytes. The brain-backup container only. A copy is kept off AWS by hand: without it no backup opens. Set by make_secrets.py, never printed."
+  }
+}

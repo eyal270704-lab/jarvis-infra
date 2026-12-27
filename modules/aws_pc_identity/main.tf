@@ -229,6 +229,14 @@ data "aws_iam_policy_document" "bridge" {
     resources = [var.queue_arn, var.dlq_arn]
   }
 
+  # The bridge records each dead message under .jarvis/pc/dead and then clears it (jarvis-brain #242,
+  # off until PC_DLQ_DRAIN=1). The dead-letter queue only: it can never receive from the job queue.
+  statement {
+    sid       = "ClearTheDeadLetterQueue"
+    actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage"]
+    resources = [var.dlq_arn]
+  }
+
   statement {
     sid       = "WriteVaultBackups"
     actions   = ["s3:PutObject", "s3:AbortMultipartUpload"]

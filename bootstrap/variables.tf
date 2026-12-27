@@ -68,6 +68,7 @@ variable "app_parameters" {
     "env/pcbridge/PC_QUEUE_URL"          = "URL of the PC job queue (jarvis-pc-jobs). Written by the envs/prod apply, not by hand."
     "env/pcbridge/PC_MEDIA_BUCKET"       = "Name of the media bucket (jarvis-media-<account>). Written by the envs/prod apply, not by hand."
     "env/pcbridge/PC_BRIDGE"             = "1 = the pcbridge container sends PC jobs and serves download links, 0 = it idles. Created as 0; set 1 after the PC worker is installed (M5)."
+    "env/pcbridge/PC_DLQ_DRAIN"          = "1 = pcbridge records each message in the PC job dead-letter queue under .jarvis/pc/dead and then deletes it, 0 = it leaves the queue alone. Created as 0; set 1 after the bridge role may receive and delete on that queue."
     "env/agent/AGENT_CERT_B64"           = "agentbridge's Roles Anywhere certificate, PEM base64 on one line (public). Written by the envs/prod apply, not by hand."
     "env/agent/AGENT_KEY_B64"            = "agentbridge's Roles Anywhere private key, PEM base64 on one line. Written by the envs/prod apply, not by hand. Own file: only the agentbridge container sees it."
     "env/agent/AGENT_ANCHOR_ARN"         = "Roles Anywhere trust anchor ARN the agentbridge signs in against. Written by the envs/prod apply, not by hand."

@@ -60,6 +60,7 @@ still reading `placeholder...` counts as unset and is left out of its file.
 | `env/pcbridge/PC_QUEUE_URL` | `${ENV_DIR}/pcbridge.env` | `pcbridge`: URL of the queue `jarvis-pc-jobs`. Written by the apply |
 | `env/pcbridge/PC_MEDIA_BUCKET` | `${ENV_DIR}/pcbridge.env` | `pcbridge`: bucket `jarvis-media-<account>`. Written by the apply |
 | `env/pcbridge/PC_BRIDGE` | `${ENV_DIR}/pcbridge.env` | `pcbridge`; runtime switch, created as `0` (idle), set to `1` after the PC worker is installed. Set by hand |
+| `env/pcbridge/PC_DLQ_DRAIN` | `${ENV_DIR}/pcbridge.env` | `pcbridge`; runtime switch, created as `0`. `1`: the bridge records each dead-letter message under `.jarvis/pc/dead` and deletes it. Set by hand, after the bridge role's grant is applied |
 | `env/agent/AGENT_CERT_B64` | `${ENV_DIR}/agent.env` | `agentbridge` only: its Roles Anywhere certificate, PEM base64 on one line (public). Written by the `envs/prod` apply, renewed with it |
 | `env/agent/AGENT_KEY_B64` | `${ENV_DIR}/agent.env` | `agentbridge` only: its private key, PEM base64 on one line. Written by the `envs/prod` apply |
 | `env/agent/AGENT_ANCHOR_ARN` | `${ENV_DIR}/agent.env` | `agentbridge`: trust anchor ARN for `aws_signing_helper` (not secret). Written by the apply |

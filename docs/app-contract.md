@@ -183,10 +183,10 @@ account's trust anchors, issuer CN `jarvis-rolesanywhere-ca` and exactly one sub
 | Role / profile | `jarvis-infra-jarvis-pc` / `jarvis-jarvis-pc` | `jarvis-infra-pc-bridge` / `jarvis-pcbridge` |
 | Certificate CN | `jarvis-pc` | `jarvis-pcbridge` |
 | Private key | made on the PC, non-exportable, Windows store; Terraform signs only its CSR (`PC_CSR_PEM`) | made by Terraform; in state, SSM and `pcbridge.env` |
-| SQS | `jarvis-pc-jobs`: `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, `GetQueueAttributes` | `SendMessage` on `jarvis-pc-jobs` only; `GetQueueAttributes` on it and on the DLQ |
+| SQS | `jarvis-pc-jobs`: `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, `GetQueueAttributes` | `SendMessage` on `jarvis-pc-jobs` only; `GetQueueAttributes` on it and on the DLQ; `ReceiveMessage`, `DeleteMessage` on the DLQ only (clears dead messages) |
 | S3 `jarvis-media-<account>` | write (and abort multipart): `renders/*`, `ig/*`, `state/pc-health.json`, `state/jobs/*`; read and delete `ig/*` | write (and abort multipart): `backup/*`; read: `state/pc-health.json`, `state/jobs/*`, `renders/*`, `ig/*`; list `state/`, `renders/`, `ig/` |
 | Network pin | none (the laptop roams) | denied off the server's IPs for everything except `s3:GetObject`, so presigned URLs work from the phone |
-| Nothing else | no SSM, EC2, IAM, ntfy | no SSM, EC2, IAM, no read of queue messages |
+| Nothing else | no SSM, EC2, IAM, ntfy | no SSM, EC2, IAM, no read of the jobs queue's messages (only the DLQ's) |
 
 The bucket is private (public access blocked, ACLs off, SSE-S3, TLS only): nothing is served
 by it, only presigned URLs. Prefixes: `ig/` 1 day, `renders/` 14 days, `backup/` 30 days,

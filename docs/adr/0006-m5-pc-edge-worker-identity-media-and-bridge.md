@@ -80,7 +80,7 @@ its own narrow identity, delivered through the existing generic env-group mechan
   `s3:GetObject` works from anywhere, which is exactly what a presigned GET needs. Calls AWS
   makes on our behalf (`aws:ViaAWSService`) are not denied, as for the server.
 - Residual: a stolen bridge key can read `state/pc-health.json`, `state/jobs/*`, `renders/*`
-  and `ig/*` from any IP. It can't queue a job, write a backup, read the DLQ's contents or touch SSM.
+  and `ig/*` from any IP. It can't queue a job, write a backup, read the jobs queue's messages or touch SSM. It can receive and delete DLQ messages (added with the dead-letter drain, jarvis-infra #33), which only empties dead jobs.
 - The jobs queue's resource policy names the two roles (sender: bridge, consumer: PC) and
   denies non-TLS; the DLQ's policy denies non-TLS too and has no `Allow`. There is no `Allow`
   for any other principal and none with a `*` principal.

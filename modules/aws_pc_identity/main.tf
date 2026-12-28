@@ -7,7 +7,8 @@
 #                             ON the PC (non-exportable, Windows store); Terraform signs
 #                             only a CSR, so that key never reaches state or SSM.
 #   bridge  jarvis-pcbridge   the pcbridge container on the server: queues jobs, reads
-#                             queue counters, backs up the vault, signs download links.
+#                             queue counters, clears the dead-letter queue, backs up the
+#                             vault, signs download links.
 #                             Terraform makes this key (it goes to SSM, like the server's).
 #
 # Why the bridge is not pinned like the server's role (aws_vps_identity): a
@@ -216,7 +217,7 @@ resource "aws_iam_role" "bridge" {
 }
 
 data "aws_iam_policy_document" "bridge" {
-  # Send to the jobs queue only; the DLQ is read-only for the bridge (counters).
+  # Send to the jobs queue only; on the DLQ the bridge reads counters and may receive and delete (see ClearTheDeadLetterQueue below).
   statement {
     sid       = "QueueJobs"
     actions   = ["sqs:SendMessage"]

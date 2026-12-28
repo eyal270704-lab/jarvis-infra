@@ -98,7 +98,8 @@ resource "aws_sqs_queue_policy" "this" {
 }
 
 # The dead-letter queue: same TLS rule, and no Allow for anyone (the bridge reads
-# its counters with its own identity policy; SQS moves messages in internally).
+# its counters, and receives and deletes dead messages, with its own identity policy;
+# SQS moves messages in internally).
 data "aws_iam_policy_document" "dlq" {
   statement {
     sid       = "DenyInsecureTransport"

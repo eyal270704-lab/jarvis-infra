@@ -46,7 +46,7 @@ variable "queue_arn" {
 }
 
 variable "dlq_arn" {
-  description = "Its dead-letter queue. The bridge only reads its counters."
+  description = "Its dead-letter queue. The bridge reads its counters, and may receive and delete its messages."
   type        = string
 }
 

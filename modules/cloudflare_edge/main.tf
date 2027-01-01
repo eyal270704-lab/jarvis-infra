@@ -10,7 +10,6 @@ locals {
   site_host      = "${var.site_subdomain}.${var.domain}"
   demo_saga_host = "${var.demo_saga_subdomain}.${var.domain}"
   demo_edu_host  = "${var.demo_edu_subdomain}.${var.domain}"
-  bus_stage_host = "${var.bus_staging_subdomain}.${var.domain}"
   brain_host     = "${var.brain_subdomain}.${var.domain}"
 }
 
@@ -57,7 +56,6 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
       { hostname = local.site_host, service = var.site_service },
       { hostname = local.demo_saga_host, service = var.demo_saga_service },
       { hostname = local.demo_edu_host, service = var.demo_edu_service },
-      { hostname = local.bus_stage_host, service = var.bus_staging_service },
       # brainapi (jarvis-brain). cloudflared checks the Access JWT itself, so a request that did not pass this app's
       # policy never reaches the port. brainapi refuses a body without Content-Length, hence no chunked encoding.
       {
@@ -164,19 +162,6 @@ resource "cloudflare_zero_trust_access_application" "demo_edu" {
   policies                  = [{ id = cloudflare_zero_trust_access_policy.owner.id, precedence = 1 }]
 }
 
-# Bus app staging copy (a branch being tried before it goes live): owner only,
-# like the dashboard. The live bus app stays on the public services host.
-resource "cloudflare_zero_trust_access_application" "bus_staging" {
-  account_id                = var.account_id
-  name                      = "bus-staging"
-  type                      = "self_hosted"
-  domain                    = local.bus_stage_host
-  session_duration          = var.session_duration
-  allowed_idps              = [cloudflare_zero_trust_access_identity_provider.otp.id]
-  auto_redirect_to_identity = true
-  policies                  = [{ id = cloudflare_zero_trust_access_policy.owner.id, precedence = 1 }]
-}
-
 # Laptop side: `cloudflared access ssh --hostname ssh.<domain>` as a ProxyCommand.
 resource "cloudflare_zero_trust_access_application" "ssh" {
   account_id                = var.account_id
@@ -275,17 +260,6 @@ resource "cloudflare_dns_record" "demo_edu" {
   ttl        = 1
   comment    = "jarvis tunnel edu demo (terraform)"
   depends_on = [cloudflare_zero_trust_access_application.demo_edu]
-}
-
-resource "cloudflare_dns_record" "bus_staging" {
-  zone_id    = var.zone_id
-  name       = local.bus_stage_host
-  type       = "CNAME"
-  content    = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
-  proxied    = true
-  ttl        = 1
-  comment    = "jarvis tunnel bus staging (terraform)"
-  depends_on = [cloudflare_zero_trust_access_application.bus_staging]
 }
 
 resource "cloudflare_dns_record" "ssh" {
